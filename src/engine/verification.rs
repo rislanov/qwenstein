@@ -104,18 +104,21 @@ fn check_pair(
 pub(super) fn verify(files: [&File; 2]) -> io::Result<bool> {
     let path = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("LOCALAPPDATA is missing"))?
-        .join("qwenstein")
-        .join("verified.json");
-    let receipt = json!({
-        "shards": [file_identity(files[0])?, file_identity(files[1])?],
-        "pinned_sha256": PINNED_PAYLOADS.map(|(_,sha)|sha),
-    });
-    if fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .as_ref()
-        == Some(&receipt)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join("qwenstein").join("verified.json"));
+    let receipt = (|| {
+        Some(json!({
+            "version":2,
+            "shards": [file_identity(files[0]).ok()?, file_identity(files[1]).ok()?],
+            "pinned_sha256": PINNED_PAYLOADS.map(|(_,sha)|sha),
+        }))
+    })();
+    if let (Some(path), Some(receipt)) = (&path, &receipt)
+        && fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .as_ref()
+            == Some(receipt)
     {
         eprintln!("GGUF verification cache hit (0 bytes hashed)");
         return Ok(true);
@@ -136,7 +139,9 @@ pub(super) fn verify(files: [&File; 2]) -> io::Result<bool> {
         },
         &|i, n, b, state| display.lock().unwrap().event(i, n, b, state),
     )?;
-    if let Err(error) = write_receipt(&path, &receipt) {
+    if let (Some(path), Some(receipt)) = (&path, &receipt)
+        && let Err(error) = write_receipt(path, receipt)
+    {
         eprintln!("could not cache verified GGUF identity: {error}");
     }
     Ok(false)

@@ -59,3 +59,35 @@ fn digest_failure_joins_workers() {
     assert!(events.contains(&(0, "failed")) && events.contains(&(1, "verified")));
     assert!(!events.contains(&(0, "verified")));
 }
+
+#[test]
+fn restored_mtime_does_not_restore_identity() {
+    let path = std::env::temp_dir().join(format!("gguf-edit-{}", std::process::id()));
+    fs::write(&path, b"before").unwrap();
+    let stamp = path.metadata().unwrap().modified().unwrap();
+    let identity = || file_identity(&File::open(&path).unwrap()).unwrap();
+    let before = identity();
+    std::thread::sleep(Duration::from_millis(25));
+    fs::write(&path, b"edited").unwrap();
+    File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    let edited = identity();
+    let replacement = path.with_extension("replacement");
+    fs::write(&replacement, b"before").unwrap();
+    File::options()
+        .write(true)
+        .open(&replacement)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    fs::rename(&replacement, &path).unwrap();
+    let replaced = identity();
+    fs::remove_file(path).unwrap();
+    assert_ne!(before["file_id"], replaced["file_id"]);
+    assert_eq!(before["mtime_100ns"], edited["mtime_100ns"]);
+    assert_ne!(before, edited);
+}
