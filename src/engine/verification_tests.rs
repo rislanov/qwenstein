@@ -123,6 +123,15 @@ fn guarded_promotion() {
         identity,
         file_identity(&File::open(&dest).unwrap()).unwrap()
     );
+    // Exercise every alignment of the last UTF-16 code unit in FILE_RENAME_INFO.
+    for n in 1..=16 {
+        let target = dir.join("x".repeat(n));
+        fs::write(&part, b"abc").unwrap();
+        let guard = open_part(&part).unwrap();
+        promote(&guard, &target).unwrap();
+        drop(guard);
+        assert_eq!(fs::read(target).unwrap(), b"abc");
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 

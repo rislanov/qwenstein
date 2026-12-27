@@ -253,7 +253,9 @@ pub(super) fn promote(file: &File, destination: &Path) -> io::Result<()> {
         .encode_wide()
         .collect();
     let bytes = name.len() * 2;
-    let mut data = vec![0u64; (20 + bytes).div_ceil(8)];
+    // SetFileInformationByHandle needs a trailing NUL even when FileNameLength
+    // exactly fills the allocation. The byte count excludes that terminator.
+    let mut data = vec![0u64; (20 + bytes + size_of::<u16>()).div_ceil(8)];
     let base = data.as_mut_ptr().cast::<u8>();
     unsafe {
         base.add(16).cast::<u32>().write(bytes as u32);
