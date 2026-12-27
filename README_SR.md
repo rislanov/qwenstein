@@ -50,7 +50,11 @@ U ponovljenim sesijama klijenta OpenCode, Qwenstein je imao najkraće ukupno vre
 
 ### 1. Preuzmite Qwenstein
 
-Za **ZIP za Windows** instalirajte [Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) i NVIDIA drajver sa podrškom za CUDA 13.1 i NVML. CUDA Toolkit nije potreban. Preuzmite `qwenstein-0.1.0-windows-x64-cuda13.zip` i `SHA256SUMS` iz istog [izdanja](https://github.com/rislanov/qwenstein/releases). U PowerShell-u 7.4+ otvorite direktorijum sa preuzetim datotekama i pokrenite sledeće komande. Ako ZIP još nije dostupan, pratite uputstva za izgradnju iz izvornog koda.
+Za **ZIP za Windows** instalirajte [Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) i NVIDIA drajver sa podrškom za CUDA 13.1 i NVML. CUDA Toolkit nije potreban.
+
+Za naredne korake potreban je **PowerShell 7.4 ili noviji**. Proverite verziju komandom `$PSVersionTable.PSVersion`. Ako koristite stariju verziju, na primer 5.1, pokrenite `winget install --id Microsoft.PowerShell --source winget` ili koristite [Microsoftov instalacioni program](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows). Otvorite novi terminal, pokrenite `pwsh` i ponovo proverite verziju.
+
+Sa stranice [izdanja v0.1.0](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0) preuzmite `qwenstein-0.1.0-windows-x64-cuda13.zip` i `SHA256SUMS` u prazan direktorijum. Zadržite oba izvorna naziva. Ako je pregledač dodao `(1)`, uklonite taj nastavak. Pokrenite komande u tom direktorijumu.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -79,7 +83,7 @@ $exe = '.\target\dist\bin\qwenstein.exe'
 
 </details>
 
-Pre preuzimanja modela proverite grafičku karticu i slobodnu video-memoriju.
+Proverite grafičku karticu i slobodnu video-memoriju.
 
 ```powershell
 & $exe info
@@ -87,15 +91,23 @@ Pre preuzimanja modela proverite grafičku karticu i slobodnu video-memoriju.
 
 Potražite `sm_89`, oko 10 GiB (10 240 MiB) slobodne memorije i red `CPU placement`. Server podrazumevano koristi po jednu radnu nit na svakom dostupnom brzom fizičkom jezgru i ostavlja poseban logički procesor za upravljačku nit. Da biste ograničili broj radnih niti na četiri, dodajte `--cpu-workers 4` komandi `serve`. [Problemi pri pokretanju](docs/running_SR.md#problemi-pri-pokretanju)
 
-### 2. Preuzmite model i pokrenite server
+### 2. Izaberite direktorijum modela i pokrenite server
 
-Iz raspakovanog direktorijuma ili korenskog direktorijuma repozitorijuma preuzmite obe datoteke Unsloth UD-Q4_K_M. Skripta proverava njihove SHA-256 vrednosti prema [spisku](inputs.lock.json). Ako se veza prekine, ponovite komandu da nastavite preuzimanje. [Drugi direktorijum, direktne veze i Python](docs/model_SR.md)
+U istom prozoru PowerShell-a **izaberite jednu opciju** za dve datoteke Unsloth UD-Q4_K_M.
 
-Skripta koristi `curl.exe`. Ako Windows blokira skripte, [preuzmite oba dela ručno](docs/model_SR.md), sačuvajte nazive datoteka i umesto pokretanja skripte podesite `$modelDir` na njihov direktorijum.
+**Već imate obe datoteke?** Unesite putanju do njihovog direktorijuma. Nazivi moraju odgovarati onima u komandi za pokretanje servera ispod. Preskočite skriptu za preuzimanje. Server proverava datoteke pri prvom pokretanju.
+
+```powershell
+$modelDir = 'D:\Models\Qwen4'
+```
+
+**Treba da preuzmete model?** Pokrenite skriptu iz raspakovanog direktorijuma ili korena repozitorijuma. Ona preuzima 35,2 GB pomoću `curl.exe` i proverava obe SHA-256 vrednosti prema [spisku](inputs.lock.json). Ako se veza prekine, ponovite komandu za nastavak.
 
 ```powershell
 $modelDir = .\scripts\download-model.ps1
 ```
+
+Da proverite datoteke u svom direktorijumu i **preuzmete one koje nedostaju**, umesto gornje komande koristite `$modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'`. Greška u putanji ili promenjen naziv datoteke mogu pokrenuti novo preuzimanje. Ako Windows blokira skriptu, koristite [direktne veze ili Python](docs/model_SR.md), pa navedite direktorijum kao u prvoj opciji.
 
 Pokrenite server u istom prozoru.
 
@@ -107,11 +119,11 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 Poslednji argument određuje ukupan broj tokena za upit i odgovor. Koristite `131072` za 128K ili `262144` za 256K.
 
-Prvo pokretanje traje duže jer server proverava SHA-256 obe datoteke modela (35,2 GB) i pritom ne prikazuje napredak. Pri narednim pokretanjima server preskače proveru ako sačuvani zapis o proveri odgovara obema datotekama.
+Pri prvom pokretanju posle reda `CPU placement` može doći do pauze bez ispisa. Server proverava SHA-256 obe datoteke čak i ako ih je skripta upravo proverila. Sačekajte da se pojavi `http://127.0.0.1:8080`. Pri narednim pokretanjima server preskače proveru ako sačuvani zapis odgovara obema datotekama.
 
 ### 3. Pošaljite prvi upit
 
-Kada server ispiše `http://127.0.0.1:8080`, otvorite drugi prozor PowerShell-a. Port 8080 služi za API. Ako otvorite `/` u pregledaču, dobićete HTTP 404. Proverite da li se `qwen4-local` nalazi na spisku modela.
+Otvorite drugi prozor PowerShell-a. U pregledaču možete proveriti [spisak modela](http://127.0.0.1:8080/v1/models). Putanja `/` vraća HTTP 404. Sledeća komanda treba da ispiše `qwen4-local`.
 
 ```powershell
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
@@ -160,7 +172,11 @@ Sačuvajte ovu konfiguraciju kao `opencode.jsonc` u korenskom direktorijumu proj
 }
 ```
 
-Pokrenite `opencode` u tom direktorijumu. U ovom primeru rezonovanje je isključeno da bi 4096 izlaznih tokena ostalo za odgovore i pozive alata. [Kako uključiti rezonovanje](docs/running_SR.md#opencode-2--opencodejsonc)
+**Desktop** — u aplikaciji OpenCode Desktop otvorite direktorijum projekta sa datotekom `opencode.jsonc` i izaberite `qwen4-local`. Posle instalacije aplikacije komanda `opencode` možda neće biti dostupna u promenljivoj `PATH`. Konfiguraciju smo proverili u CLI programu.
+
+**CLI** — pokrenite `opencode` u tom direktorijumu. Ako PowerShell ne pronađe komandu, navedite punu putanju do instaliranog CLI programa, na primer `& 'C:\Tools\OpenCode\opencode-cli.exe'`. Zamenite putanju iz primera svojom.
+
+U ovom primeru rezonovanje je isključeno da bi 4096 izlaznih tokena ostalo za odgovore i pozive alata. [Kako uključiti rezonovanje](docs/running_SR.md#opencode-2--opencodejsonc)
 
 ## Drugi klijenti
 

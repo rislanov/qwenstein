@@ -50,7 +50,11 @@ Qwenstein had the lowest total HTTP time in these OpenCode replays. Strata retur
 
 ### 1. Get Qwenstein
 
-For the **Windows ZIP**, install the [Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe) and an NVIDIA driver with CUDA 13.1 support and NVML. You do not need the CUDA Toolkit. Download `qwenstein-0.1.0-windows-x64-cuda13.zip` and `SHA256SUMS` from the same [release](https://github.com/rislanov/qwenstein/releases). In PowerShell 7.4+, open the download folder and run the following commands. If the binary is unavailable, use the source instructions below.
+For the **Windows ZIP**, install the [Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe) and an NVIDIA driver with CUDA 13.1 support and NVML. You do not need the CUDA Toolkit.
+
+Use **PowerShell 7.4 or later** for these steps. Check the current shell with `$PSVersionTable.PSVersion`. If it shows an older version such as 5.1, run `winget install --id Microsoft.PowerShell --source winget` or use [Microsoft’s installer](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows). Open a new terminal, start `pwsh` and check the version again.
+
+Save `qwenstein-0.1.0-windows-x64-cuda13.zip` and `SHA256SUMS` from [v0.1.0](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0) in an empty folder. Keep both original filenames. If your browser adds `(1)`, remove that suffix. Run these commands in that folder.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -79,7 +83,7 @@ $exe = '.\target\dist\bin\qwenstein.exe'
 
 </details>
 
-Before downloading the model, check the GPU and free VRAM.
+Check the GPU and available VRAM.
 
 ```powershell
 & $exe info
@@ -87,15 +91,23 @@ Before downloading the model, check the GPU and free VRAM.
 
 Look for `sm_89`, about 10 GiB (10,240 MiB) free and a `CPU placement` line. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
 
-### 2. Download the model and start the server
+### 2. Choose the model folder and start the server
 
-From the extracted folder or repository root, download both Unsloth UD-Q4_K_M files and verify their SHA-256 hashes against [inputs.lock.json](inputs.lock.json). Rerun the command to resume. [Custom directory, direct links and Python option](docs/model.md)
+In the same PowerShell window, **choose one** of the following options for the two Unsloth UD-Q4_K_M files.
 
-The script uses `curl.exe`. If Windows blocks scripts, follow the [manual download instructions](docs/model.md), keep both filenames and set `$modelDir` to their folder instead of running the script.
+**Already have both files?** Replace the example path with their folder. Keep the filenames shown in the server command below. This skips the downloader. The server verifies the files on first use.
+
+```powershell
+$modelDir = 'D:\Models\Qwen4'
+```
+
+**Need the model?** Run the downloader from the extracted folder or repository root. It uses `curl.exe` to download 35.2 GB and checks both SHA-256 hashes against [inputs.lock.json](inputs.lock.json). Run it again to resume.
 
 ```powershell
 $modelDir = .\scripts\download-model.ps1
 ```
+
+To check an existing folder and **download missing files**, use `$modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'` instead. A typo in the path or a renamed file can trigger a download. If Windows blocks the script, use [direct links or Python](docs/model.md), then set the folder as in the first option.
 
 Start the server in the same window.
 
@@ -107,11 +119,11 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 The last argument sets the total token budget for the prompt and reply. Use `131072` for 128K or `262144` for 256K.
 
-The first launch takes longer because the server checks the SHA-256 of both model files (35.2 GB). It shows no progress during the check. On later launches, the server skips this check if the saved verification record matches both files.
+On first launch, output may pause after `CPU placement` while the server checks both SHA-256 hashes, even if the downloader just checked them. Wait for `http://127.0.0.1:8080`. On later launches the server skips hashing if its saved verification record matches both files.
 
 ### 3. Send a prompt
 
-When the server prints `http://127.0.0.1:8080`, open a second PowerShell window. Port 8080 serves the API. A browser request to `/` returns HTTP 404. Check that the model list includes `qwen4-local`.
+Open a second PowerShell window. To check readiness in a browser, open [the model list](http://127.0.0.1:8080/v1/models). The root path `/` returns HTTP 404. The following command should print `qwen4-local`.
 
 ```powershell
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
@@ -160,7 +172,11 @@ Save this as `opencode.jsonc` in your project root, or merge it into your existi
 }
 ```
 
-Start `opencode` in that directory. This example disables reasoning to leave the 4,096 output tokens for answers and tool calls. [How to enable reasoning](docs/running.md#opencode-2--opencodejsonc)
+**Desktop** — Open the project folder containing `opencode.jsonc` in OpenCode Desktop and select `qwen4-local`. The Desktop installer may leave `opencode` off `PATH`. We tested the configuration with the CLI.
+
+**CLI** — Run `opencode` from that folder. If PowerShell cannot find it, use the full path to your installed CLI, for example `& 'C:\Tools\OpenCode\opencode-cli.exe'`. Replace the example path with yours.
+
+This example disables reasoning to leave the 4,096 output tokens for answers and tool calls. [How to enable reasoning](docs/running.md#opencode-2--opencodejsonc)
 
 ## Other clients
 
