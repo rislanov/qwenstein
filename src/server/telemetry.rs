@@ -1,4 +1,4 @@
-//! Numeric snapshots for the opt-in monitor. The server thread never holds
+//! Aggregate snapshots for the opt-in monitor. The server thread never holds
 //! a session, device pointer, request body, or lock during serialization/I/O.
 #[cfg(windows)]
 #[path = "host_metrics.rs"]
@@ -66,20 +66,21 @@ impl Live {
         budget: &Budget,
         disk_cache: u64,
         gguf: u64,
-        rows: [u64; 12],
+        session: &super::Session<'_>,
         _shard: &std::path::Path,
     ) -> io::Result<Self> {
         let server = Server::http((Ipv4Addr::LOCALHOST, port)).map_err(io::Error::other)?;
         let host = format!("127.0.0.1:{port}");
         let current = Frame {
             phase: "idle",
-            rows,
+            rows: session.initial_rows,
             ..Frame::default()
         };
         let published = Arc::new(Mutex::new(current));
         let weak = Arc::downgrade(&published);
         #[cfg(windows)]
-        let drive = host_metrics::volume(_shard);
+        let target = (std::env::var_os("QWENSTEIN_LIVE_HARDWARE").as_deref() != Some("0".as_ref()))
+            .then(|| (host_metrics::volume(_shard), session.pci_bus_id()));
         let allocation = json!({
             "capacity": capacity, "arena": budget.arena_bytes, "kv": budget.kv_bytes,
             "experts": budget.expert_bytes, "free": budget.vram_free_bytes,
@@ -112,9 +113,17 @@ impl Live {
                     }
                     #[cfg(windows)]
                     {
-                        sampler.get_or_init(|| host_metrics::Sampler::start(drive));
+                        sampler.get_or_init(|| {
+                            let (drive, bus) = target.as_ref()?;
+                            host_metrics::Sampler::start(*drive, bus.clone())
+                        });
                         if let Some(Some(source)) = sampler.get_mut() {
-                            body["host"] = source.read();
+                            // Older v1 dashboards reject unknown fields.
+                            let models = req.headers().iter().any(|header| {
+                                header.field.equiv("X-Qwenstein-Models")
+                                    && header.value.as_str() == "1"
+                            });
+                            body["host"] = source.read(models);
                         }
                     }
                     let _ = req.respond(

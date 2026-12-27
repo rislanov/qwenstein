@@ -422,13 +422,7 @@ pub fn serve_with_mode(
             .ok_or_else(|| io::Error::other("invalid telemetry port"))?;
         let gguf = std::fs::metadata(shard_a)?.len() + std::fs::metadata(shard_b)?.len();
         session.live = Some(Box::new(crate::runtime::telemetry::Live::start(
-            port,
-            capacity,
-            &budget,
-            cache_disk,
-            gguf,
-            session.initial_rows,
-            shard_a,
+            port, capacity, &budget, cache_disk, gguf, &session, shard_a,
         )?));
     }
     let mut index = 0_u64;

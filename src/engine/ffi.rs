@@ -52,6 +52,8 @@ unsafe extern "C" {
         bytes: usize,
         chunk: usize,
     ) -> i32;
+    #[cfg(windows)]
+    pub(super) fn qw_device_pci_bus_id(ctx: *const c_void, id: *mut c_char, cap: c_int) -> c_int;
     pub(super) fn qw_info(ctx: *mut c_void, json: *mut c_char, cap: usize) -> c_int;
     pub(super) fn qw_open(config: *const Config, out: *mut *mut c_void) -> c_int;
     pub(super) fn qw_open_budgeted(

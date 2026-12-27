@@ -11,17 +11,33 @@ export function isThroughputSample(sample, previous) {
     || (sample.phase === 'complete' && (previous?.request !== sample.request || previous?.phase !== 'complete'))
 }
 
-const systemFields = new Set(['cpu', 'gpu', 'rx', 'tx', 'read', 'write', 'short', 'drive'])
+const systemFields = new Set(['cpu', 'gpu', 'rx', 'tx', 'read', 'write', 'short', 'drive', 'cpuModel', 'gpuModel'])
+const modelName = s => typeof s === 'string' && /^[a-zA-Z0-9 ._()+@-]{1,96}$/.test(s) && s.trim() === s
+
+export function compactModel(name) {
+  // Keep distinguishing model numbers visible in narrow panels.
+  return name.replace(/^(?:NVIDIA (?:GeForce )?|(?:\d+th Gen )?Intel\(R\) )/, '')
+    .replace(/\((?:R|TM)\)/g, '')
+    .replace(/ (?:\d+-Core Processor|CPU @ .*GHz|Generation)$/, '')
+    .replace(/ +/g, ' ').trim() || name
+}
+
 function systemMetrics(host) {
   if (host == null) return null
   const { cpu, gpu, rx, tx, read, write, short, drive } = host
+  const models = {}
+  for (const key of ['cpuModel', 'gpuModel']) {
+    if (!Object.hasOwn(host, key)) continue
+    if (!modelName(host[key])) throw Error('Invalid device model')
+    models[key] = host[key]
+  }
   if (Object.keys(host).some(key => !systemFields.has(key))
     || ![cpu, gpu].every(n => n === null || integer(n))
     || ![rx, tx, read, write].every(n => n === null || integer(n))
     || !(drive === null || (typeof drive === 'string' && /^[A-Z]$/.test(drive)))
     || typeof short !== 'boolean') throw Error('Invalid system readings')
   const mib = bytes => bytes === null ? null : bytes / 2 ** 20
-  return { cpu: cpu > 100 ? null : cpu, gpu: gpu > 100 ? null : gpu, rx: mib(rx), tx: mib(tx), read: mib(read), write: mib(write), short, drive }
+  return { ...models, cpu: cpu > 100 ? null : cpu, gpu: gpu > 100 ? null : gpu, rx: mib(rx), tx: mib(tx), read: mib(read), write: mib(write), short, drive }
 }
 
 function migration(value) {
@@ -100,8 +116,10 @@ export function normalize(raw, tick) {
   }
 }
 
-export async function receipt(url) {
+export async function receipt(url, models = true) {
   const response = await fetch(url, {
+    // Older v1 clients reject additional fields.
+    headers: models ? { 'X-Qwenstein-Models': '1' } : {},
     signal: AbortSignal.timeout(1200), redirect: 'error', cache: 'no-store', credentials: 'omit',
   })
   if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {

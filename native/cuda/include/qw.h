@@ -192,6 +192,7 @@ QW_API int qw_open(const qw_config*, qw_ctx**);
 QW_API void qw_close(qw_ctx*);
 // A null context reports the current CUDA device before opening an executor.
 QW_API int qw_info(qw_ctx*, char* json, size_t cap);
+QW_API int qw_device_pci_bus_id(const qw_ctx*, char* id, int cap);
 QW_API int qw_load_dense(qw_ctx*, const qw_tensor*, int count);
 QW_API int qw_slots_configure(qw_ctx*, const int32_t slots_per_pool[3]);
 // Host rows remain valid until qw_slot_table_publish or qw_close returns.

@@ -1,5 +1,5 @@
 import { emitKeypressEvents } from 'node:readline'
-import { isThroughputSample, poll } from './source.mjs'
+import { compactModel, isThroughputSample, poll } from './source.mjs'
 import { snapshot, rates } from './mock.mjs'
 
 const reset = '\x1b[0m'
@@ -48,8 +48,16 @@ function liveRows(s, mode, history, w) {
   const h = s.host
   const percent = value => value == null ? '-' : value + '%'
   const gauge = (value, color) => value == null ? '' : bar(value / 100, 16, color)
+  function device(key, color) {
+    const value = h[key], full = h[key + 'Model']
+    const label = key.toUpperCase() + ' ' + percent(value) + ' '
+    const room = Math.floor((w - 11) / 2) - label.length
+    const name = full?.length > room ? compactModel(full) : full
+    const model = name?.length > room ? name.slice(0, 7) + '…' + name.slice(8 - room) : name
+    return label + (model ? paint(color, model) : gauge(value, color))
+  }
   const hardware = h ? [
-    `Host   CPU ${percent(h.cpu)} ${gauge(h.cpu, blue)}    GPU ${percent(h.gpu)} ${gauge(h.gpu, mint)}`,
+    `Host   ${device('cpu', blue)}    ${device('gpu', mint)}`,
     `PCIe   RX ${number(h.rx)}    TX ${number(h.tx)} MiB/s${h.short ? '   (20 ms sample)' : ''}`,
     `Disk ${h.drive ? h.drive + ':' : '-'}  Read ${number(h.read)}    Write ${number(h.write)} MiB/s`,
   ] : ['Host counters unavailable']

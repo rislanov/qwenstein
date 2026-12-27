@@ -62,7 +62,9 @@ Koristite usklađene verzije Qwenstein i table. U adaptivnom režimu oba klijent
 
 Izgradnja Qwenstein postavlja `qwenstein-host.exe` pored `qwenstein.exe`. Držite ih zajedno. Kada je telemetrija uključena, prvi lokalni zahtev table pokreće jedan pomoćni proces sa prioritetom ispod normalnog. Terminal i pregledač dele isti keširani uzorak. Proces čita Windows PDH i NVIDIA NVML bez stvaranja CUDA konteksta. Bez upita klijenata nema očitavanja. Pauza ne prekida upite. Zatvorite klijente da zaustavite prikupljanje.
 
-- **CPU** pokazuje ukupno vreme zauzetosti procesora u Windowsu (`\\Processor(_Total)\\% Processor Time`). Vrednost može odstupati od opterećenja korigovanog prema frekvenciji u upravljaču zadacima. **GPU** prikazuje iskorišćenost prema NVML kada je vidljiv tačno jedan NVIDIA GPU.
+Live klijenti traže nazive modela procesora i grafičke kartice putem zaglavlja `X-Qwenstein-Models: 1`. Opciona polja `host.cpuModel` i `host.gpuModel` sadrže samo nazive modela. PCI adresa ostaje u okviru pokretačkog programa i pomoćnog procesa. Ako naziv nije dostupan, ostaje opšta oznaka. Simulacija koristi primere hardvera.
+
+- **CPU** pokazuje ukupno vreme zauzetosti procesora u Windowsu (`\\Processor(_Total)\\% Processor Time`). Vrednost može odstupati od opterećenja korigovanog prema frekvenciji u upravljaču zadacima. Podaci za **GPU** i **PCIe** odnose se na grafičku karticu koju koristi model. Pomoćni proces pri pokretanju jednom pronalazi uređaj u NVML-u na osnovu PCI adrese. Ako ga ne pronađe, ta očitavanja ostaju prazna.
 - **PCIe RX / TX** prikazuje podatke koje GPU prima i šalje u MiB/s. Brzine se računaju prema [brojačima bajtova NVML](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlFieldValueEnums.html) i njihovim vremenskim oznakama. Pad brojača ili neispravan interval ostavlja prazninu. Ako brojači nisu dostupni, oznaka `20 ms` ukazuje na [kratko merenje protoka](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlDeviceQueries.html) koje može propustiti nalete saobraćaja.
 - **Disk** prikazuje čitanje i pisanje u MiB/s za logički volumen prema slovu diska prvog dela modela. Obuhvata i druge procese na tom volumenu. Ne određuje fizički medij, ne prati tačke montiranja i ne sabira delove na različitim volumenima. Nema očitavanja za putanje bez lokalnog slova diska. Veb grafikoni sabiraju oba smera, dok se brojevi prikazuju odvojeno.
 
@@ -71,6 +73,8 @@ Sakupljač traži najviše jedno očitavanje u sekundi bez obzira na broj klijen
 ### Provera na ciljnom računaru
 
 Pri [proveri na Windowsu](../../tests/live/README_SR.md) isprobajte oba klijenta posle ponovnog pokretanja servera. Prekinite zahtev sa strimingom pa ga ponovite. Proverite da li brojači zahteva i keša odgovaraju novoj sesiji.
+
+Na računaru sa više grafičkih kartica pre pokretanja servera pomoću promenljive `CUDA_VISIBLE_DEVICES` izaberite podržanu karticu koja nije podrazumevana. Uporedite model sa izlazom komande `qwenstein info` u istom terminalu. Tokom izvršavanja uporedite opterećenje i PCIe saobraćaj sa očitavanjima NVIDIA alata za izabranu karticu, posebno ako su dve kartice istog modela.
 
 Za proveru izdanja i dalje su potrebni popunjeni dugi konteksti, poređenje krugova na čekanju, objava, istiskivanja i vraćanja sa dnevnikom rasporeda i poređenje sistemskih očitavanja sa alatima Windows Performance Monitor i NVIDIA.
 

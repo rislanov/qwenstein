@@ -1,10 +1,13 @@
-// One byte on stdin requests one line on stdout. No CUDA context or GPU work.
+// In Live mode, read the selected PCI address once and return the two model names.
+// Each subsequent byte requests one counters line. No CUDA context or GPU work.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <nvml.h>
+#include <intrin.h>
+#include <cstring>
 #include <cmath>
 #include <cwchar>
 #include <cstdio>
@@ -76,13 +79,53 @@ struct Pcie {
     }
 };
 
+static void write_model(const char* model) {
+    // Keep the line protocol intact even for unusual firmware strings.
+    for (const char* p = model; *p; ++p) {
+        if (*p < ' ' || *p > '~') {
+            std::puts("");
+            return;
+        }
+    }
+    std::puts(model);
+}
+
+static nvmlDevice_t live_device(bool initialized) {
+    char bus[32]{};
+    nvmlDevice_t gpu{};
+    // Only the engine knows the CUDA device after visibility filtering and reordering.
+    if (std::fgets(bus, sizeof(bus), stdin) && initialized) {
+        bus[std::strcspn(bus, "\r\n")] = '\0';
+        if (*bus && nvmlDeviceGetHandleByPciBusId_v2(bus, &gpu) != NVML_SUCCESS)
+            gpu = nullptr;
+    }
+
+    char cpu[49]{};
+    int regs[4]{};
+    __cpuid(regs, int(0x80000000u));
+    if (static_cast<unsigned>(regs[0]) >= 0x80000004u) {
+        for (int i = 0; i < 3; ++i) {
+            __cpuid(regs, int(0x80000002u + i));
+            std::memcpy(cpu + 16 * i, regs, sizeof(regs));
+        }
+    }
+    char name[97]{};
+    if (gpu && nvmlDeviceGetName(gpu, name, sizeof(name) - 1) != NVML_SUCCESS)
+        name[0] = '\0';
+    std::puts("QW-LIVE-1");
+    write_model(cpu);
+    write_model(name);
+    std::fflush(stdout);
+    return gpu;
+}
+
 int main(int argc, char** argv) {
     SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     PDH_HQUERY query{};
     PDH_HCOUNTER cpu{}, read{}, write{};
     if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS) {
         PdhAddEnglishCounterW(query, L"\\Processor(_Total)\\% Processor Time", 0, &cpu);
-        if (argc == 2 && argv[1][0] >= 'A' && argv[1][0] <= 'Z') {
+        if (argc >= 2 && argv[1][0] >= 'A' && argv[1][0] <= 'Z') {
             wchar_t path[96];
             swprintf(path, 96, L"\\LogicalDisk(%lc:)\\Disk Read Bytes/sec", wchar_t(argv[1][0]));
             PdhAddEnglishCounterW(query, path, 0, &read);
@@ -91,10 +134,8 @@ int main(int argc, char** argv) {
         }
     }
     const bool initialized = nvmlInit_v2() == NVML_SUCCESS;
-    nvmlDevice_t gpu{};
-    unsigned count = 0;
-    if (initialized && nvmlDeviceGetCount_v2(&count) == NVML_SUCCESS && count == 1 &&
-        nvmlDeviceGetHandleByIndex_v2(0, &gpu) != NVML_SUCCESS) gpu = nullptr;
+    const bool live = argc == 3 && std::strcmp(argv[2], "--live") == 0;
+    const nvmlDevice_t gpu = live ? live_device(initialized) : nullptr;
     Pcie pcie;
     ULONGLONG last = 0;
     while (std::getchar() != EOF) {

@@ -98,6 +98,49 @@ test('system readings preserve zero, directions and independent gaps', () => {
   }
 })
 
+test('live device labels follow the current sample and clear on disconnect', async t => {
+  const { dashboard } = await import('../../tests/live/web.mjs')
+  const { field, advance } = await dashboard(t, 1)
+  const host = { cpu: 0, gpu: 78, rx: 0, tx: null, read: null, write: null, drive: null, short: false }
+  const show = models => advance({ ...sample, host: { ...host, ...models } }, true)
+  const label = id => field(id + 'Label').textContent
+  await show({ cpuModel: 'Example CPU', gpuModel: 'Selected GPU' })
+  assert.equal(label('cpu'), 'CPU · Example CPU')
+  assert.equal(label('gpu'), 'GPU · Selected GPU')
+  assert.equal(field('gpuLive').textContent, '78')
+  await advance(null, false)
+  assert.equal(field('system').hidden, true)
+  assert.equal(label('gpu'), 'GPU · device')
+  assert.equal(field('cpuLabel').title, '')
+  await show({ gpuModel: 'Another GPU' })
+  assert.equal(label('cpu'), 'CPU · host')
+  assert.equal(label('gpu'), 'GPU · Another GPU')
+  await show({ cpuModel: 'New CPU' })
+  assert.equal(label('gpu'), 'GPU · device')
+  await show({})
+  assert.equal(label('cpu'), 'CPU · host')
+  const gpuModel = 'Model ' + 'X'.repeat(68) + ' RTX 4070 Ti SUPER'
+  await show({ gpuModel })
+  assert.equal(field('gpuLabel').title, gpuModel)
+  const s = normalize({ ...sample, host: { ...host, cpuModel: 'CPU A', gpuModel } }, 0)
+  for (const mode of [1, 2, 3, 4]) {
+    const text = render({ live: true, mode, sample: s, history: [] }, 76, 24).replace(/\x1b\[[\d;]*m/g, '')
+    assert.match(text, /CPU A/)
+    assert.match(text, /Model X….*4070 Ti SUPER/)
+    assert.ok(text.split('\n').length <= 24 && text.split('\n').every(l => l.length <= 75))
+  }
+  const devices = { cpuModel: 'AMD Ryzen 7 7800X3D 8-Core Processor', gpuModel: 'NVIDIA RTX 6000 Ada Generation' }
+  await show(devices)
+  assert.match(label('gpu'), /6000 Ada/)
+  assert.equal(field('cpuLabel').title, devices.cpuModel)
+  const state = normalize({ ...sample, host: { ...host, ...devices, cpu: 100, gpu: 100 } }, 0)
+  const screen = render({ live: true, sample: state, mode: 1, history: [] }, 76, 24)
+  assert.match(screen, /7800X3D.*6000 Ada/)
+  for (const bad of [12, '', '\x1b[2J', 'line\nbreak', 'X'.repeat(97), 'D:/path']) {
+    assert.throws(() => normalize({ ...sample, host: { ...host, gpuModel: bad } }, 0))
+  }
+})
+
 test('migration replay follows publication, coalesces bursts and clears on rollback', () => {
   const play = migrationPlayer()
   const at = (tick, change = {}) => play(normalize({ ...sample, ...change }, tick))
@@ -230,6 +273,7 @@ test('poll rejects private metadata and stops before a late response can draw', 
   const draw = t.mock.fn()
   const stop = poll('/telemetry', draw)
   const [, options] = request.mock.calls[0].arguments
+  assert.equal(options.headers['X-Qwenstein-Models'], '1')
   assert.equal(options.credentials, 'omit')
   assert.equal(options.redirect, 'error')
   assert.equal(options.cache, 'no-store')
