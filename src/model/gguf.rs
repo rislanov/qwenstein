@@ -674,8 +674,12 @@ fn context(label: impl std::fmt::Display, error: io::Error) -> io::Error {
 #[cfg(all(test, feature = "ggml-cpu"))]
 #[test]
 fn payload_contract_matches_lock() {
-    let lock: serde_json::Value = serde_json::from_str(include_str!("../../inputs.lock.json")).unwrap();
-    let files: Vec<_> = lock["files"].as_array().unwrap().iter()
+    let lock: serde_json::Value =
+        serde_json::from_str(include_str!("../../inputs.lock.json")).unwrap();
+    let files: Vec<_> = lock["files"]
+        .as_array()
+        .unwrap()
+        .iter()
         .filter(|f| f["purpose"] == "GGUF weights")
         .map(|f| (f["size"].as_u64().unwrap(), f["sha256"].as_str().unwrap()))
         .collect();

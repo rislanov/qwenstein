@@ -423,6 +423,12 @@ fn write_receipt(path: &Path, receipt: &Value) -> io::Result<()> {
         file.write_all(b"\n")?;
         file.sync_all()?;
         drop(file);
+        #[cfg(test)]
+        if std::env::var_os("QW_INTERRUPT_RECEIPT").is_some()
+            && std::env::var_os("QW_TEST_CHILD_DIR").is_some()
+        {
+            std::process::exit(77);
+        }
         fs::rename(&draft, path)
     })();
     if result.is_err() {

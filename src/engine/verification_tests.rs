@@ -22,6 +22,9 @@ fn logical_bytes_and_output() {
         let mut result = Some(error);
         assert!(hash_chunks(10, |_, _| result.take().unwrap(), |_| panic!()).is_err());
     }
+    let mut hit = Display::new(Vec::new(), true);
+    hit.event(0, 30, 0, "hit");
+    assert_eq!(hit.out, b"GGUF verification cache hit (0 bytes hashed)\n");
     for terminal in [false, true] {
         let mut log = Display::new(Vec::new(), terminal);
         log.event(0, 10, 0, "checking");
@@ -144,6 +147,10 @@ fn handoff() {
     let open = |p: &Path| File::options().read(true).share_mode(1).open(p).unwrap();
     if let Some(dir) = std::env::var_os("QW_TEST_CHILD_DIR") {
         let dir = PathBuf::from(dir);
+        if std::env::var_os("QW_INTERRUPT_RECEIPT").is_some() {
+            write_receipt(&dir.join("verified.json"), &json!({"incomplete":true})).unwrap();
+            panic!("expected interrupted publication");
+        }
         let pair = [open(&dir.join("one")), open(&dir.join("two"))];
         assert!(server(pair.each_ref(), pins, Some(&dir.join("verified.json"))).unwrap());
         return;
@@ -214,7 +221,20 @@ fn handoff() {
         .unwrap();
     assert!(serve().is_err());
     fs::write(&paths[0], b"abc").unwrap();
-    fs::write(dir.join("verified-interrupted.tmp"), b"{").unwrap();
+    let interrupted = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", std::thread::current().name().unwrap()])
+        .env("QW_TEST_CHILD_DIR", &dir)
+        .env("QW_INTERRUPT_RECEIPT", "1")
+        .output()
+        .unwrap();
+    assert_eq!(interrupted.status.code(), Some(77));
+    assert!(!receipt.exists());
+    assert!(
+        dir.read_dir()
+            .unwrap()
+            .flatten()
+            .any(|e| e.path().extension().is_some_and(|x| x == "tmp"))
+    );
     assert!(!serve().unwrap());
     let valid: Value = serde_json::from_slice(&fs::read(&receipt).unwrap()).unwrap();
     for key in ["version", "pinned_sha256", "shards"] {
