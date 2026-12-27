@@ -1,0 +1,40 @@
+Qwenstein 0.1.0 | Experimental | Windows x64
+
+EN  Run locally on an RTX 40 GPU (Ada, 12 GB or more) with an AVX2 CPU.
+    Install a CUDA 13.1 compatible NVIDIA driver with NVML and the Visual C++
+    x64 runtime. No CUDA Toolkit required. Hardware stability testing failed.
+RU  Для локального запуска нужны RTX 40 (Ada, от 12 ГБ), CPU с AVX2, драйвер
+    NVIDIA с поддержкой CUDA 13.1 и NVML, а также Visual C++ Redistributable
+    x64. CUDA Toolkit не нужен. Версия не прошла проверку стабильности.
+SR  Za lokalni rad potrebni su RTX 40 (Ada, najmanje 12 GB), CPU sa AVX2,
+    NVIDIA drajver sa podrškom za CUDA 13.1 i NVML i Visual C++ Redistributable
+    x64. CUDA Toolkit nije potreban. Verzija nije prošla proveru stabilnosti.
+
+Visual C++ x64  https://aka.ms/vc14/vc_redist.x64.exe
+
+EN  In the extracted folder, use PowerShell 7.4+ and curl.exe to download
+    and verify both model files (35.2 GB). If scripts are blocked, follow
+    the manual links below and set $modelDir to the folder with both files.
+RU  В распакованной папке откройте PowerShell 7.4+. Скрипт скачает обе части
+    модели (35,2 ГБ) через curl.exe и проверит их. Если скрипты запрещены,
+    скачайте файлы по инструкции ниже и задайте путь к папке в $modelDir.
+SR  Otvorite PowerShell 7.4+ u raspakovanom direktorijumu. Skripta koristi
+    curl.exe za preuzimanje i proveru oba dela modela (35,2 GB). Ako su
+    skripte blokirane, preuzmite datoteke ručno prema uputstvu ispod
+    i podesite $modelDir na direktorijum sa obe datoteke.
+
+EN  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model.md
+RU  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model_RU.md
+SR  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model_SR.md
+
+.\qwenstein.exe info
+$modelDir = .\scripts\download-model.ps1
+
+$first  = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'
+$second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
+.\qwenstein.exe serve $first $second 8080 131072
+
+http://127.0.0.1:8080/v1/models     Stop / Остановить / Zaustavi: Ctrl+C
+
+The NVIDIA runtime DLL is for use only with Qwenstein under the included NVIDIA terms.
+Keep cuda_cudart-LICENSE.txt and all other notices.

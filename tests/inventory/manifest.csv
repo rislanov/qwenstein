@@ -1,0 +1,437 @@
+target,name,level,fixtures,expected,selection
+tests/regression/test_r3.py,test_r3.ClientContracts.test_replay_sse_measures_complete_multi_call,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_bad_download_never_published,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_bad_existing_shard_stops_before_fetch,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_context_and_build_must_match,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_download_deadline_before_eof,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_failed_probe_preserves_diagnostic,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_fixture_fails_unreachable_length,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_matching_binary_and_uppercase_digest,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_metadata_trickle_obeys_total_deadline,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_offline_end_to_end_diagnostic_and_replay,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_offline_plan_does_not_change_checkout_or_contact_github,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_offline_report_requires_complete_evidence,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_prepare_reuses_both_shards_and_fetches_only_missing,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_release_and_commit_gate,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_report_requires_approved_cuda_module_for_shared_build,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_stale_binary_refused,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_verified_download_survives_publish_failure_and_retries,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_wrong_binary_not_executed,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_delayed_error_after_done_is_rejected,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_http_content_length_defines_end_of_stream,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_invalid_stream_is_drained_before_next_request,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_rejects_unproven_or_invalid_responses,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_silent_stall_obeys_total_deadline,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_stops_after_incomplete_stream_and_keeps_partial_bytes,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_trickle_obeys_total_deadline_and_stops,0,local,pass,ordinary
+bench/test_quick_probe.py,test_quick_probe.QuickProbeTest.test_two_identical_cold_requests_and_evidence,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_ready_cleanup_on_client_error,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_windows_job_close_reaps_server,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_wrong_alias_cannot_be_ready,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_bad_hash_does_not_launch,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_seed_only_compiled_cuda_code,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_registered_pack,0,local,pass,ordinary
+bench/compare/test_engines.py,test_engines.EngineTests.test_load,0,local,pass,ordinary
+bench/compare/test_live.py,test_live.LiveTests.test_oracles,0,local,pass,ordinary
+bench/compare/test_live.py,test_live.LiveTests.test_wire_history_and_identity,0,local,pass,ordinary
+bench/compare/test_live.py,test_live.LiveTests.test_no_client_before_deadline,0,local,pass,ordinary
+bench/compare/test_live.py,test_live.LiveTests.test_missing_opencode,0,local,pass,ordinary
+bench/compare/test_live.py,test_live.LiveTests.test_client_roundtrip_and_test_integrity,0,local,pass,ordinary
+bench/compare/test_plan.py,test_plan.PlanTest.test_population_and_order,0,local,pass,ordinary
+bench/compare/test_plan.py,test_plan.PlanTest.test_no_restart_or_borrowing_report_time,0,local,pass,ordinary
+bench/compare/test_replay.py,test_replay.ReplayTest.test_frozen_tool_chain,0,local,pass,ordinary
+bench/compare/test_replay.py,test_replay.ReplayTest.test_stream_errors_stop_without_retry,0,local,pass,ordinary
+bench/compare/test_replay.py,test_replay.ReplayTest.test_invalid_argument_json_or_wrong_tool,0,local,pass,ordinary
+bench/compare/test_replay.py,test_replay.ReplayTest.test_completion_at_cap_and_after_partial_usage,0,local,pass,ordinary
+bench/compare/test_replay.py,test_replay.ReplayTest.test_invalid_tape_never_sent,0,local,pass,ordinary
+bench/compare/test_replay.py,test_replay.ReplayTest.test_drip_feed_cannot_extend_deadline,0,local,pass,ordinary
+bench/compare/test_tapes.py,test_tapes.TapesTest.test_frozen_chain,0,local,pass,ordinary
+bench/compare/test_tapes.py,test_tapes.TapesTest.test_rejects_too_little_source,0,local,pass,ordinary
+tests/regression/test_decode_live.py,test_decode_live.DecodeTimingTest.test_code_uses_only_checked_return_expression,0,local,pass,ordinary
+tests/regression/test_decode_live.py,test_decode_live.DecodeTimingTest.test_exchange_deadline_beats_trickle,0,local,pass,ordinary
+tests/regression/test_decode_live.py,test_decode_live.DecodeTimingTest.test_exchange_preserves_sse_evidence_and_tool_deltas,0,local,pass,ordinary
+tests/regression/test_decode_live.py,test_decode_live.DecodeTimingTest.test_exchange_rejects_invalid_streams,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_restore_and_verify_without_source,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_reject_wrong_bytes_before_publication,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_never_overwrite_existing_data,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_missing,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_model_registrations,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_offline_rejects_stale_registration_before_discovery,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_exact_selection,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_reject_invalid_outcome,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_ignore_drift,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_duplicate_or_unclassified,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_node_skip,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_rust_summary,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_missing_ignored_list,0,local,pass,ordinary
+tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_exact_inventory_matches,0,local,pass,ordinary
+tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_changed_tensor_fields_are_rejected,0,local,pass,ordinary
+tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_missing_extra_and_duplicate_entries_are_rejected,0,local,pass,ordinary
+tools/live/live.test.mjs,prefill appends 4096 tokens before the first committed token,0,local,pass,ordinary
+tools/live/live.test.mjs,promotions publish at completion and keep the same slot budget,0,local,pass,ordinary
+tools/live/live.test.mjs,"all views fit, reset colors and expose the simulation state",0,local,pass,ordinary
+tools/live/live.test.mjs,live dashboard defaults to one refresh per second,0,local,pass,ordinary
+tools/live/live.test.mjs,web entrypoint serves only dashboard assets on loopback,0,local,pass,ordinary
+tools/live/source.test.mjs,"receipt converts bytes, rates and all 48 bits of a row",0,local,pass,ordinary
+tools/live/source.test.mjs,"missing data stays unavailable, invalid responses do not become demo data",0,local,pass,ordinary
+tools/live/source.test.mjs,every live mode stays separate from simulation and clears when offline,0,local,pass,ordinary
+tools/live/source.test.mjs,adaptive demand and residency are independent bits,0,local,pass,ordinary
+tools/live/source.test.mjs,a completed short turn contributes one point to throughput history,0,local,pass,ordinary
+tools/live/source.test.mjs,"poll connects, clears on error and recovers with fixture responses only",0,local,pass,ordinary
+tools/live/source.test.mjs,"system readings preserve zero, directions and independent gaps",0,local,pass,ordinary
+tools/live/source.test.mjs,"migration replay follows publication, coalesces bursts and clears on rollback",0,local,pass,ordinary
+tools/live/source.test.mjs,live transfers fit every compact view and never invent a percentage,0,local,pass,ordinary
+tools/live/source.test.mjs,an off-map replay cannot assert residency after another swap,0,local,pass,ordinary
+tools/live/source.test.mjs,a slow live view still lands a replay and shows the next round,0,local,pass,ordinary
+tools/live/source.test.mjs,"live polling budgets one interval per refresh, including fetch time",0,local,pass,ordinary
+lib,chat_http::tests::cached_prompt_usage_matches_in_plain_and_sse,0,local,pass,ordinary
+lib,chat_http::tests::failed_plain_completion_keeps_the_published_anchor,3,pinned model shards and exclusive RTX Ada GPU,pass,ignored
+lib,chat_http::tests::final_delta_is_not_sent_when_checkpoint_staging_fails,0,local,pass,ordinary
+lib,chat_http::tests::plain_checkpoint_completion_propagates_final_body_and_flush_errors,0,local,pass,ordinary
+lib,chat_http::tests::turn_checkpoint_header_requires_one_nonempty_session_value,0,local,pass,ordinary
+lib,chat_http::server::boolean_prefix_checkpoint_ownership,3,"pinned GGUF, fitted mode at 128K and exclusive RTX Ada GPU",pass,ignored
+lib,chat_http::server::http_prefill_retry_returns_clean_reply,3,"pinned GGUF, fitted mode at 128K and exclusive RTX Ada GPU",pass,ignored
+lib,chat_http::server::response_compatibility_policy,0,local,pass,ordinary
+lib,chat_http::server::active_prefix_without_header,0,local,pass,ordinary
+lib,chat_http::server::gate_build_linker_path_does_not_override_runtime_policy,0,local,pass,ordinary
+lib,chat_http::server::gate_defaults_are_capacity_scoped_and_explicit_modes_win,0,local,pass,ordinary
+lib,chat_http::server::gate_only_automatic_resource_errors_can_fall_back,0,local,pass,ordinary
+lib,chat_http::server::allocation_failure_returns_http_503_and_retries,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,chat_wire::tests::parses_one_greedy_stream_and_rejects_ambiguous_controls,0,local,pass,ordinary
+lib,chat_wire::tests::plain_response_has_the_same_tool_arguments_and_usage,0,local,pass,ordinary
+lib,chat_wire::tests::sse_finishes_choice_then_sends_usage_and_one_done_sentinel,0,local,pass,ordinary
+lib,chat_wire::tests::tool_returns_must_match_unique_pending_calls,0,local,pass,ordinary
+lib,gated_delta::tests::avx2_correction_has_the_same_rounding_as_scalar_fma,0,local,pass,ordinary
+lib,gated_delta::tests::causal_convolution_and_matrix_match_f64_reference_at_each_token,0,local,pass,ordinary
+lib,gated_delta::tests::causal_history_wraps_in_order_and_reset_discards_it,0,local,pass,ordinary
+lib,gated_delta::tests::pinned_ggml_outputs_and_each_state_match_across_chunk_cuts,1,external GGML fixture directory in QWENSTEIN_GDN_FIXTURE,pass,ignored
+lib,gated_delta::tests::value_head_uses_modulo_key_head_and_decays_before_correcting,0,local,pass,ordinary
+lib,gguf::tests::computes_absolute_ranges_in_directory_order,0,local,pass,ordinary
+lib,gguf::tests::mapped_views_borrow_only_the_selected_payload_range,0,local,pass,ordinary
+lib,gguf::tests::rejects_duplicate_metadata_keys_and_oversized_arrays,0,local,pass,ordinary
+lib,gguf::tests::rejects_duplicates_and_overlapping_ranges,0,local,pass,ordinary
+lib,gguf::tests::rejects_invalid_tensor_descriptors,0,local,pass,ordinary
+lib,gguf::tests::rejects_shape_compatible_fabricated_directory,0,local,pass,ordinary
+lib,ple_hash::row_ids_cover_both_ngram_orders_and_eos_boundaries,0,local,pass,ordinary
+lib,protocol::agent_api::tests::agent_events_keep_tool_boolean_and_close_blocks_in_order,0,local,pass,ordinary
+lib,protocol::agent_api::tests::agent_requests_normalize_the_same_tool_transcript,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,protocol::agent_api::tests::messages_rejects_unsupported_thinking_and_tool_result_options,0,local,pass,ordinary
+lib,protocol::agent_api::tests::responses_replays_all_visible_reasoning,0,local,pass,ordinary
+lib,protocol::response::tests::bare_boolean_requires_unambiguous_function_parameter_and_value,0,local,pass,ordinary
+lib,protocol::response::tests::tool_argument_numbers_follow_the_request_schema,0,local,pass,ordinary
+lib,protocol::response::tests::tool_argument_types_preserve_text_and_accept_matching_json,0,local,pass,ordinary
+lib,protocol::tests::g4_numeric_tag_replays_as_text,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,protocol::tests::inactive_controls_and_invalid_utf8_follow_official_parser,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,protocol::tests::malformed_tools_fail_without_a_tool_delta,0,local,pass,ordinary
+lib,protocol::tests::official_prompt_ids_and_revised_tool_result_prefix,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,protocol::tests::response_stop_and_length_count_only_consumed_ids,0,local,pass,ordinary
+lib,protocol::tests::serving_budget_keeps_partial_reasoning_and_hides_incomplete_tools,0,local,pass,ordinary
+lib,protocol::tests::stream_reconstructs_the_official_assistant_and_tool_calls,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,protocol::tests::counts_generated_text_ids_independently_of_parser_deltas,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,protocol::tests::bare_boolean_fragmented_sse_and_plain,0,local,pass,ordinary
+lib,protocol::tests::bare_boolean_pinned_sse_and_plain,3,pinned GGUF shards in QWENSTEIN_MODEL_DIR,pass,ignored
+lib,qsa::q8::tests::checkpoint_truncates_every_q8_slab_and_replays_across_boundaries,0,local,pass,ordinary
+lib,qsa::q8::tests::f16_reset_releases_backing_capacity_and_preserves_limit,0,local,pass,ordinary
+lib,qsa::q8::tests::frozen_rows_match_chronological_gqa_from_a_shared_cache_view,0,local,pass,ordinary
+lib,qsa::q8::tests::grouped_values_match_q8_attention_bits_and_preserve_output_on_error,0,local,pass,ordinary
+lib,qsa::q8::tests::invalid_query_keeps_the_output_unchanged,0,local,pass,ordinary
+lib,qsa::q8::tests::packed_queries_match_independent_effective_q8_attention,1,the effective packed Q8 query and FP64 attention fixture,pass,ignored
+lib,qsa::q8::tests::q8_selector_has_the_same_cutoff_and_tail_as_the_pinned_f16_selector,0,local,pass,ordinary
+lib,qsa::q8::tests::q8_value_update_matches_separately_rounded_dequantization,0,local,pass,ordinary
+lib,qsa::q8::tests::q8_words_keep_ties_even_and_store_kv_separately,0,local,pass,ordinary
+lib,qsa::q8::tests::real_rows_and_writer_edges_match_the_independent_q8_oracle,1,the native SET_ROWS and FP64 attention fixture,pass,ignored
+lib,qsa::q8::tests::rejected_rows_do_not_advance_slab_or_index_state,0,local,pass,ordinary
+lib,qsa::q8::tests::reset_reuses_all_q8_slabs_and_clears_the_index,0,local,pass,ordinary
+lib,qsa::tests::a_failed_pool_append_keeps_the_tail_for_retry,0,local,pass,ordinary
+lib,qsa::tests::causal_selection_uses_only_complete_visible_pools_and_partial_tail,0,local,pass,ordinary
+lib,qsa::tests::checkpoint_truncates_f16_rows_and_restores_partial_index_tail,0,local,pass,ordinary
+lib,qsa::tests::every_qsa_budget_boundary_agrees_with_an_explicit_mask_in_prefill_and_decode,0,local,pass,ordinary
+lib,qsa::tests::f16_attention_matches_explicit_softmax_for_both_kv_heads,0,local,pass,ordinary
+lib,qsa::tests::f16_value_update_matches_scalar_fused_rounding,0,local,pass,ordinary
+lib,qsa::tests::f16c_packing_rounds_ties_to_even_and_keeps_subnormal_bits,0,local,pass,ordinary
+lib,qsa::tests::index_unpack_matches_all_finite_half_words,0,local,pass,ordinary
+lib,qsa::tests::indexer_rectifies_each_head_and_keeps_scratch_bounded_at_large_positions,0,local,pass,ordinary
+lib,qsa::tests::pinned_indexer_uses_the_ggml_reduction_at_the_group_cutoff,0,local,pass,ordinary
+lib,qsa::tests::sparse_top_groups_are_causal_and_break_ties_by_position,0,local,pass,ordinary
+lib,qsa::tests::text_rope_matches_pinned_ggml_on_all_rotated_lanes,0,local,pass,ordinary
+lib,qsa::tests::text_rope_rotates_only_the_pinned_split_pairs_at_long_positions,0,local,pass,ordinary
+lib,qsa::tests::the_f16_index_rounds_before_pooling_and_again_before_scoring,0,local,pass,ordinary
+lib,quant::tests::cpu_ops_dot_fixed_width_rows,0,local,pass,ordinary
+lib,quant::tests::decodes_source_bits_and_matches_scalar_dot_for_all_model_types,0,local,pass,ordinary
+lib,quant::tests::decodes_zero_and_extreme_finite_weight_scales,0,local,pass,ordinary
+lib,quant::tests::pinned_rows_match_gguf_py_and_scalar,1,verified GGUF shards and capture_rows.py output,pass,ignored
+lib,quant::tests::preserves_native_q8_rounding_and_clears_zero_block_sums,0,local,pass,ordinary
+lib,quant::tests::rejects_bad_shapes_and_incompatible_activations_before_native_code,0,local,pass,ordinary
+lib,quant::tests::requires_natural_alignment_for_k_blocks_with_paired_half_scales,0,local,pass,ordinary
+lib,quant::tests::vector_math_handles_in_place_tails_and_invalid_inputs,0,local,pass,ordinary
+lib,runtime::adapt::migration_sample_distinguishes_submission_from_publication,0,local,pass,ordinary
+lib,runtime::adapt::fitted_prefill_anchor_keeps_prefill_counts_out_of_decode_learning,0,local,pass,ordinary
+lib,runtime::adapt::adaptive_cache_encoding_rejects_short_payloads,0,local,pass,ordinary
+lib,runtime::bench::synthetic_depth_requires_explicit_routes_before_loading_weights,0,local,pass,ordinary
+lib,runtime::sol::ratios_identify_the_fixed_bandwidth_reference,0,local,pass,ordinary
+lib,runtime::ubench::unavailable_bandwidth_has_no_samples,0,local,pass,ordinary
+lib,runtime::bench::long_prefill_requires_a_single_corpus_run,0,local,pass,ordinary
+lib,runtime::bench::soak_requires_a_corpus_before_session_creation,0,local,pass,ordinary
+lib,runtime::bench::synthetic_prefill_projection_sums_interpolated_chunk_starts,0,local,pass,ordinary
+lib,runtime::bench::synthetic_prefill_rejects_a_partial_projection_curve,0,local,pass,ordinary
+lib,runtime::bench::window_suffix_requires_static_graphs,0,local,pass,ordinary
+lib,runtime::c1_replay::c1_capture_arm,5,"pinned GGUF, CUDA and a pre-frozen agent panel",pass,ignored
+lib,runtime::cpu_pool::cpu_plan::tests::affinity_precedes_core_and_class_selection,0,local,pass,ordinary
+lib,runtime::cpu_pool::cpu_plan::tests::homogeneous_cores_use_smt_or_reserve_a_core,0,local,pass,ordinary
+lib,runtime::cpu_pool::cpu_plan::tests::hybrid_keeps_fast_cores_and_prefers_a_spare_slow_core,0,local,pass,ordinary
+lib,runtime::cpu_pool::cpu_plan::tests::repeated_configuration_preserves_the_plan_and_rejects_conflicting_limits,0,local,pass,ordinary
+lib,runtime::cpu_pool::cpu_plan::tests::worker_limit_accepts_auto_or_a_positive_integer,0,local,pass,ordinary
+lib,runtime::cpu_pool::job_log::attributes_timeout_at_the_gpu_deadline,0,local,pass,ordinary
+lib,runtime::cpu_pool::job_log::late_receipt_completes_the_existing_timeout_entry,0,local,pass,ordinary
+lib,runtime::cpu_pool::prefill::tests::rejects_non_increasing_experts_and_bad_extents,0,local,pass,ordinary
+lib,runtime::cpu_pool::prefill::tests::prefill_cpu_vs_decode,2,"original GGUF shards, trace fixture2100 and exclusive CUDA access",pass,ignored
+lib,runtime::cpu_rows::tests::cpu_four_rows_match_ggml,1,the pinned GGUF shards,pass,ignored
+lib,runtime::engine::c2_tests::op_embed_ple,2,"original shards, fixture2100 trace and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c2_tests::op_hc_matches_trace,2,"original shards, fixture2100 trace and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c3_tests::gdn_chunk_one_spike,2,"original GGUF shards, the fixture2100 trace and exclusive target GPU",pass,ignored
+lib,runtime::engine::c3_tests::gdn_chunked_vs_scan,2,"original GGUF shards, the fixture2100 trace and exclusive target GPU",pass,ignored
+lib,runtime::engine::c3_tests::op_gdn_pack_matches_avx2,2,"original GGUF shards, the fixture2100 trace and exclusive target GPU",pass,ignored
+lib,runtime::engine::c3_tests::op_gdn_sequence,2,"original GGUF shards, the full fixture2100 trace and exclusive target GPU",pass,ignored
+lib,runtime::engine::c3_tests::op_gdn_spike,2,"original GGUF shards, the fixture2100 trace and exclusive target GPU",pass,ignored
+lib,runtime::engine::c4_tests::op_qsa_sequence,2,"original GGUF shards, fixture2100 and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c4_tests::op_qsa_spike,2,"original GGUF shards, fixture2100 and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c4_tests::qsa_pool_batch_one_spike,2,"original GGUF shards, the fixture2100 trace and exclusive target GPU",pass,ignored
+lib,runtime::engine::c4_tests::qsa_prefill_vs_decode,2,"original GGUF shards, the frozen fixture, QWENSTEIN_ENGINE_QSA_BATCH=1 and exclusive Ada GPU",pass,ignored
+lib,runtime::engine::c4_tests::topk_matches_heap,2,exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c5_tests::op_moe_indexed_slots_match_a2,2,the original GGUF and exclusive target GPU,pass,ignored
+lib,runtime::engine::c5_tests::op_moe_matches_trace,2,"original shards, fixture2100 trace and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c6_tests::doorbell_one_miss,2,"original GGUF shards, fixture2100 and exclusive target GPU",pass,ignored
+lib,runtime::engine::c6_tests::doorbell_panic,2,exclusive RTX Ada device and six physical P-cores,pass,ignored
+lib,runtime::engine::c6_tests::doorbell_roundtrip,2,exclusive RTX Ada device and six physical P-cores,pass,ignored
+lib,runtime::engine::c6_tests::doorbell_stall,2,exclusive RTX Ada device and six physical P-cores,pass,ignored
+lib,runtime::engine::c6_tests::prefill_job_rebind_rejects_used_buffers,2,exclusive target GPU,pass,ignored
+lib,runtime::engine::c6_tests::prefill_job_roundtrip,2,exclusive target GPU,pass,ignored
+lib,runtime::engine::c7_tests::fitted_tape,optional,"the pinned long tapes, original GGUF shards and exclusive Ada GPU",pass,experiment
+lib,runtime::engine::c7_tests::fitted_warm_boundaries,optional,original GGUF shards and exclusive Ada GPU,pass,experiment
+lib,runtime::engine::c7_tests::fitted_warm_faults,optional,"W enabled, original GGUF shards and exclusive Ada GPU",pass,experiment
+lib,runtime::engine::c7_tests::fitted_server_restores_warm_logits,3,the default GGUF shards and exclusive access to the Ada GPU,pass,ignored
+lib,runtime::engine::c7_tests::adapt_deterministic,3,"original GGUF shards, captured token IDs and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::adapt_replay_exact,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::adapt_restore_prefill,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::checkpoint_restore,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::checkpoint_restore_static,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::eager_smoke_and_recovery,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::joined_prefill_respects_expert_lease_budget,3,an exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::default_budget_caps_arena_and_preserves_prefill_lease,optional,an exclusive RTX Ada device,pass,experiment
+lib,runtime::engine::c7_tests::native_prefill_capability_matches_session_mode,3,exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::prefill_allocation_failure_preserves_checkpoint,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::prefill_budget_covers_session_and_first_chunk,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::prefill_gdn_phase_fixture,2,"original GGUF shards, frozen fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::prefill_job_stall,3,"original GGUF shards, batch prefill and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::prefill_layer_probe_records_batched_experts,optional,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,diagnostic
+lib,runtime::engine::c7_tests::prefill_matches_decode_fixture,2,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::prefill_rejected_callback_keeps_committed_prefix,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::recovery_failed_prefill_replay_returns_to_checkpoint,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::recovery_rejects_untracked_window_history,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::recovery_replays_committed_prefill,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::requests_with_vram_pressure,3,"GGUF shards, the RTX Ada device and QWEN_VRAM_HOLD",pass,ignored
+lib,runtime::engine::c7_tests::rollback,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::rollback_waits_for_late_owner_before_reuse,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::runtime_allocation_failure_recovers_graph_checkpoint_and_window,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::c7_tests::server_adaptive_prefill_restores_prompt_frontier,3,"original GGUF shards, batch prefill and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::server_prefill_restores_prompt_frontier,3,"original GGUF shards, batch prefill and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::server_route_capture_preserves_prefill_phases,3,"original GGUF shards, a route log path and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::short_suffix_waits_for_late_owner_after_restore,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::window_invariance,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c8_tests::graph_matches_eager,2,"original GGUF shards, the frozen fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c8_tests::graph_rebind_doorbells,2,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::generation::fixed_server_geometry_covers_the_qualified_range,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache::prefix_cuts_require_a_full_segment,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::tests::cancelled_archive_write_leaves_only_the_lock,3,QWENSTEIN_ENGINE_CACHE_DIR inside the artifact directory,pass,ignored
+lib,runtime::engine::generation::prompt_cache_ram::full_ram_fixed,3,"the pinned 128K tape, 64 GiB host and exclusive Ada GPU",pass,ignored
+lib,runtime::engine::generation::prompt_cache_ram::owner_hint_must_fit_remaining_ram,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_ram::ram_policy_reserves_model_and_system_budget,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_ram::shared_points_outlast_ordinary_entries,0,local,pass,ordinary
+lib,runtime::engine::generation::prefill_retry_first_chunk,3,"pinned GGUF, a fixed tape and exclusive RTX Ada GPU",pass,ignored
+lib,runtime::engine::generation::prefill_cold_tail_threshold,3,original GGUF and exclusive Ada GPU,pass,ignored
+lib,runtime::engine::generation::prefill_fixed_tool_chain,3,original GGUF and exclusive Ada GPU,pass,ignored
+lib,runtime::engine::generation::prefill_recovery_reuses_selected_threshold,3,original GGUF and exclusive Ada GPU,pass,ignored
+lib,runtime::engine::generation::prefill_threshold_receipt,3,original GGUF and exclusive Ada GPU,pass,ignored
+lib,runtime::engine::generation::warm_prefill_nt_receipts_cover_boundaries,optional,"original GGUF, warm NT4 opt-in and exclusive RTX Ada GPU",pass,experiment
+lib,runtime::engine::generation::adaptive_cache_publish_fenced,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::route_log::tests::publishes_complete_prefill_and_decode_records_while_open,0,local,pass,ordinary
+lib,runtime::engine::tests::fixed_expert_pools_shrink_with_capacity_at_each_tier,0,local,pass,ordinary
+lib,runtime::engine::tests::geometry_policy,0,local,pass,ordinary
+lib,runtime::engine::tests::load_budget,2,the original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::engine::gates::gate_fixed,4,"both pinned GGUF shards, a frozen tape and exclusive Ada GPU",pass,ignored
+lib,runtime::engine::gates::gate_soak,4,"original GGUF, exclusive Ada GPU and the pinned Rust build environment",pass,ignored
+lib,runtime::kld::score::tests::qkl2_exact_self_shift_and_changed_tail,0,local,pass,ordinary
+lib,runtime::kld::tests::full_regression_and_confidence_are_required,0,local,pass,ordinary
+lib,runtime::kld::tests::quick_regression_is_advisory,0,local,pass,ordinary
+lib,runtime::kld::server_quick_4k,4,"the pinned GGUF, Quick reference and exclusive Ada GPU",pass,ignored
+lib,runtime::mmvq_tests::mmq_matches_mmvq,2,original GGUF shards and exclusive RTX Ada device,pass,ignored
+lib,runtime::mmvq_tests::mmvq_matches_ggml_cuda,2,"the original GGUF shards, an RTX Ada GPU and the pinned qwencuda projector DLL",pass,ignored
+lib,runtime::mmvq_tests::paired_gemv_preserves_single_column_results,2,the original GGUF shards and an RTX Ada GPU,pass,ignored
+lib,runtime::mmvq_tests::prefill_shared_batch_vs_step,2,"original GGUF shards, the fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::mmvq_tests::prefill_shared_layer0_spike,2,"the layer 0 shared expert capture, original GGUF shards and exclusive RTX Ada device",pass,ignored
+lib,runtime::placement::tests::default_profile_prefers_disk_and_only_falls_back_when_missing,0,local,pass,ordinary
+lib,runtime::placement::tests::fitted_reserve_keeps_reference_slots_inside_the_static_budget,0,local,pass,ordinary
+lib,runtime::placement::tests::modeled_loss_counts_only_removed_routes,0,local,pass,ordinary
+lib,runtime::placement::tests::reducing_budget_drops_the_tail_in_profile_order,0,local,pass,ordinary
+lib,runtime::soak::soak_memory_limits_private_growth_and_vram_loss,0,local,pass,ordinary
+lib,runtime::soak::soak_reads_private_commit_from_the_current_process,0,local,pass,ordinary
+lib,runtime::telemetry::host_metrics::shared_snapshot_expires_and_preserves_independent_counter_gaps,0,local,pass,ordinary
+lib,runtime::telemetry::telemetry_tracks_observed_work_and_resets_failed_turns,0,local,pass,ordinary
+bin,server_accepts_automatic_and_static_modes,0,local,pass,ordinary
+bench,bench_fails_without_original_model_shards,0,local,pass,ordinary
+trace,trace_roundtrip,0,local,pass,ordinary
+tests/inventory/test_check.py,test_check.InventoryTests.test_cargo_requires_one_final_success,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_undeclared_oracle_code,0,local,pass,ordinary
+tests/inventory/test_model.py,test_model.ModelInputs.test_runtime_requires_every_binary,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_changed_binary,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_complete_report,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_isolated_cli_validates_complete_report,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_corpus_rejects_truncated_or_extra_sse_and_changed_cached_usage,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_corpus_turns_bind_raw_sse_to_committed_summaries,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_diagnostic_mode_cannot_pass_with_assertions_disabled,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_empty_selection,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_fixed_tape_change_is_detected_from_log_bytes,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_host_helper_uses_the_registered_distribution,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_loaded_different_binary,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_missing_metrics,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_missing_reordered_or_duplicate_result,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_native_qsa_distribution,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_native_qsa_loaded_modules,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_timeout_or_truthy_pass,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_wrong_build_sha,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_wrong_or_extra_digest,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_bad_metrics_and_sampling,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_condition_and_status_drift,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_draft_cannot_qualify,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_isolated_regressions,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_median_of_paired_ratios,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_mismatched_baseline_and_duplicate_keys,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_missing_or_wrong_pairs,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_opposite_conclusions_by_order_are_inconclusive,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_quick_is_a_corpus_not_a_fixed_tape,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_reject_missing_sample_and_wrong_transport,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_review_must_cover_noise_and_exact_repeats,0,local,pass,ordinary
+tests/performance/test_paired.py,test_paired.PairedTests.test_populated_context_requires_reserved_output,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_cache_request_preserves_exhausted_deadline,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_control_failure_keeps_a_failed_run_receipt,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_g9_timeout_preserves_partial_turn,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_help_without_external_inputs,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_missing_input_fails_before_loading_modules,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_changed_reference_cannot_bless_a_changed_result,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_experiment_flag_swapped_tape_or_profile,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_g9_must_prove_the_tool_chain_even_after_three_successful_http_statuses,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_run_command_rejects_archived_driver_before_path_resolution,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_run_command_rejects_swapped_distribution,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::offline::reopen_discards_invalid_headers_and_preserves_foreign_files,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::offline::checksum_failure_blocks_preload_and_restore,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::offline::replacement_after_indexing_cannot_restore_another_record,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::offline::short_full_and_cancelled_writes_do_not_publish,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::offline::process_exit_before_publish_preserves_previous_entry,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_disk::offline::incompatible_identity_and_state_size_force_cold_open,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache::cache_history_layout_retains_only_complete_index_groups,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache::cache_history_layout_matches_windows_runtime_without_a_context,0,local,pass,ordinary
+lib,chat_http::tests::sse_short_writes_in_tool_arguments_and_before_done,0,local,pass,ordinary
+tests/links/test_links.py,test_links.FixtureTests.test_bytes_and_path,0,local,pass,ordinary
+tests/links/test_links.py,test_links.FixtureTests.test_notice_requires_every_vendored_file,0,local,pass,ordinary
+tests/links/test_links.py,test_links.LinkTests.test_code_comments_and_external_urls,0,local,pass,ordinary
+tests/links/test_links.py,test_links.LinkTests.test_local_anchors_images_and_references,0,local,pass,ordinary
+tests/links/test_links.py,test_links.LinkTests.test_reject_broken_local_targets,0,local,pass,ordinary
+tests/links/test_links.py,test_links.LinkTests.test_reject_same_repository_commit_links,0,local,pass,ordinary
+tools/live/live.test.mjs,live dashboard rejects invalid refresh rates and telemetry ports before polling,0,local,pass,ordinary
+tools/live/source.test.mjs,web demo replays locally without reading telemetry,0,local,pass,ordinary
+tools/live/source.test.mjs,both dashboards clear migrations after failure and reconnect without simulation,0,local,pass,ordinary
+tools/live/source.test.mjs,poll rejects private metadata and stops before a late response can draw,0,local,pass,ordinary
+tools/live/source.test.mjs,runtime observer requires explicit cancellation reset and matching request identity,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_ram::ram_cache_evicts_ordinary_entries_at_the_budget_boundary,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_ram::ram_cache_matches_token_history_before_owner_and_rechecks_shared_cuts,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_ram::ram_cache_switch_restores_the_same_continuation_as_cold_prefill,3,pinned GGUF and exclusive Ada GPU at 4K,pass,ignored
+tests/regression/test_run.py,test_run.RunnerTest.test_tokenizer_import_tree_has_only_verified_wheel_bytes,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_generated_tapes_have_matching_prefixes_and_fixed_targets,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_regression_load_needs_only_the_three_quick_logit_files,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_actual_command_may_use_the_registered_default_lock,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_disk_aggregate_cannot_hide_changed_continuation,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_disk_aggregate_cannot_hide_missing_disk_hit,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_audit_binds_loaded_modules_command_and_receipt,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_build_manifest_must_be_pinned,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_control_deltas_and_geometry,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_every_tier_b_gate,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_full_shape_and_reference_margins,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_wrong_mode_and_report,0,local,pass,ordinary
+tests/soak/test_short.py,test_short.SoakTests.test_boundaries,0,local,pass,ordinary
+tests/soak/test_short.py,test_short.SoakTests.test_missing_cycle_or_build,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_requires_every_step_once_in_frozen_order,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_prompt_and_request_hashes_are_recomputed,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_rejects_substituted_or_failed_receipts,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_no_success_can_be_traded_for_another,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_cannot_swap_modes_or_report_only_one,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_only_explicit_static_runs_override_automatic_selection,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_cli_requires_scope_and_only_installs_relevant_dependencies,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_scopes_select_registered_inputs,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_g9_regenerates_offline_and_rejects_drift,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_bundled_logits_restore_offline,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_capture_command_matches_locked_corpus_and_qkl2_sizes,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_logits_restore_never_downloads_private_data_and_reuses_verified_files,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_missing_local_input_blocks_downloads,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_verified_weight_download_can_republish_offline,0,local,pass,ordinary
+tests/soak/test_night.py,test_night.NightTests.test_missing_interrupted_failed_or_late,0,local,pass,ordinary
+tests/soak/test_night.py,test_night.NightTests.test_long_windows_reject_drift_and_substitutions,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_both_views_have_attempt_counts,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_missing_disconnect,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_no_poll_outage,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_pairing,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_polls,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_retry_identity,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_tool_short_write_precedes_eos,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_night_requires_resumed_ids,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_persistent_night_windows,0,local,pass,ordinary
+tests/soak/test_night.py,test_night.NightTests.test_partial_night_never_reports_success,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_boolean_types_and_call_identity,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_chat_terminal_usage_and_id,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_fragmented_utf8_over_socket_pair,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_messages_block_order_and_arguments,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_responses_delta_matches_terminal_item,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_thinking_visibility_and_terminal_order,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_timing_must_belong_to_this_generation,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_capture_requires_matching_server_generation_and_frozen_prompt,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_server_retry_or_timeout,0,local,pass,ordinary
+tests/soak/test_night.py,test_night.NightTests.test_long_archive_rechecked,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_live_control_is_independent_and_uses_the_same_tape,0,local,pass,ordinary
+tests/quality/c1/test_c1.py,test_c1.C1Tests.test_cold_http_count_must_match_capture,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_production_rejects_test_only_builds,0,local,pass,ordinary
+tests/regression/test_validate.py,test_validate.RegressionEvidenceTest.test_corpus_run_requires_verified_control_and_reproducible_tapes,0,local,pass,ordinary
+tests/http/test_http_suite.py,test_http_suite.WireTests.test_reject_extra_timing_after_shutdown,0,local,pass,ordinary
+tests/http/test_plain_faults.py,test_plain_faults.PlainFaultTests.test_audit_requires_exact_error_on_the_failed_request,0,local,pass,ordinary
+tests/http/test_plain_faults.py,test_plain_faults.PlainFaultTests.test_cold_replay_cannot_substitute_for_retry,0,local,pass,ordinary
+tests/http/test_plain_faults.py,test_plain_faults.PlainFaultTests.test_late_error_and_retry,0,local,pass,ordinary
+tests/fixtures/test_staged.py,test_staged.StagedFiles.test_unchanged_reference_bytes_and_lock,0,local,pass,ordinary
+tests/performance/test_materialize.py,test_materialize.MaterializeTests.test_draft_and_registration_pins,0,local,pass,ordinary
+tests/performance/test_materialize.py,test_materialize.MaterializeTests.test_full_bytes_and_exclusive_output,0,local,pass,ordinary
+tests/performance/test_materialize.py,test_materialize.MaterializeTests.test_recomputed_summary_and_null_review,0,local,pass,ordinary
+tests/performance/test_materialize.py,test_materialize.MaterializeTests.test_review_schema_and_limits,0,local,pass,ordinary
+tests/performance/test_materialize.py,test_materialize.MaterializeTests.test_strict_json,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_cancellation_tapes_keep_explicit_off_and_exact_prompt_ids,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_decode_receipts_require_exact_timings_and_real_content_boundary,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_decode_stream_counts_content_separately_from_reasoning,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_prefill_cancellation_receipt_has_no_wire_response,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_http_response_retains_incomplete_chunk_bytes_at_eof,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_injected_stream_preserves_fragmented_chunks,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_injected_stream_rejects_timeout_and_missing_partial,0,local,pass,ordinary
+tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_replay_requires_exact_tool_and_done_cuts,0,local,pass,ordinary
+tools/live/source.test.mjs,runtime watcher reads live terminal frames from ANSI output,0,local,pass,ordinary
+scripts/test_restore.py,test_restore.RestoreTests.test_uncalibrated_sets_fail_before_any_download,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_no_stable_release_requires_accessible_repository,0,local,pass,ordinary
+tests/quality/kld/test_corpus.py,test_corpus.CorpusTests.test_sequences_and_geometry,0,local,pass,ordinary
+tests/quality/kld/test_corpus.py,test_corpus.CorpusTests.test_calibration_is_one_complete_bundle,0,local,pass,ordinary
+tests/regression/test_run.py,test_run.RunnerTest.test_control_requires_independent_full_sha,0,local,pass,ordinary
+tests/quality/kld/test_full_kld.py,test_full_kld.FullTests.test_candidate_cannot_select_itself_as_control,0,local,pass,ordinary
+bench/compare/test_binding.py,test_binding.LocalBindingTests.test_runtime_is_bound_to_manifest_and_revision,0,local,pass,ordinary
+bench/compare/test_binding.py,test_binding.LocalBindingTests.test_runtime_excludes_extra_and_modified_libraries,0,local,pass,ordinary
+bench/compare/test_binding.py,test_binding.LocalBindingTests.test_loaded_backend_requires_registered_path_and_bytes,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_reject_archive,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_tree,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_key,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_cache,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_package,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_build_environment,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_cargo_stamp,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_zip_quickstart,0,local,pass,ordinary

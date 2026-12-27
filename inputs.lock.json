@@ -1,0 +1,512 @@
+{
+  "files": [
+    {
+      "path": "qwenstein-artifacts/252c8a4e/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "purpose": "GGUF weights",
+      "source": "huggingface",
+      "version": "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c",
+      "size": 23664328800,
+      "sha256": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+    },
+    {
+      "path": "qwenstein-artifacts/252c8a4e/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+      "purpose": "GGUF weights",
+      "source": "huggingface",
+      "version": "252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c",
+      "size": 11520258240,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+      "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/code/0.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "a45d9ca4f9531e960db0a2146e0ffbfa09f22d5cbf4af2ad805e1676ef7178ce"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/code/1.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "c7ac0f6875dd8ef3b3be78496451f28ebffb421503af63d9724262b4e96a9322"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/code/2.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "3d7ae618a4fb7304cb07f2509271e2f20f0e0848c124432d39f048de3e32b958"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/code/3.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "2c15074e19e8358fd2f44eef0e47cfc19a52f6efa684c869fcaaf113fdbae202"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/mixed4k/0.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "fd27aeee8b2fa8b4ccdd2d72ab2dd562546341cb461116ae4cdb46f090f7809f"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/mixed4k/1.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "405bd8382526c83ff1c0533b53d22f9cc75c201400f827a4b17cfee54d29d01d"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/mixed4k/2.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "ef172e4bd289cb894fe3cac6e46ee8f0032a95715aff2c07217d0f82f08986be"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/mixed4k/3.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 6209292,
+      "sha256": "9dcf69154607723f65f2b1f21947b0c483a7761909064b01ca5559dcb18ea42d"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_en/0.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "87a92ebc1a73fa337943558976ea21e9915bc69ea132e98cee3a979b5ba3600b"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_en/1.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "709d359ac58ac14f02590dd075cba76ac02eef006c88577934a507da58d081ee"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_en/2.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "e4124aff7ab57c04d72074130bc9c7c7f104736e3f97c9e4cd7e246d2225a2b2"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_en/3.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "3e2057a3a6cc3f247cd8f903c49e95b6e0fd8e319b4f8301a22dc990380232ca"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_ru/0.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "8c4f9fa3461eb84c7ca0f5f8c44a6abc0b86f12921713207ca1058540d399bb5"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_ru/1.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "aa402f0ac687a64eb1a6aaaf7bf69789d686e6fd1e837cab01d76e81a864cbf5"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_ru/2.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "a6af8a4c13536395a045a02df7d17e0f1a199ce87b0f58a8f22add2856569f73"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/prose_ru/3.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "edc0a9a6def97de8ab91685f62a714a0dd98d0700a2e37b6e1717ef4e701f713"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/tools/0.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "fe89045d5fce06b81e05dde44d89d40ba8d258f6d70edbb450381589f153f7d1"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/tools/1.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "7f2fe3ecc396ce118ede51fe1ae9e38a167377be3719da1008c04e46c692bf83"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/tools/2.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "cdb42271b5bb95c2349f94ced51b9bf7c01ac8dee7dd91192673cfa49fdbae9b"
+    },
+    {
+      "path": "qwenstein-artifacts/ref_cpu/tools/3.bin",
+      "purpose": "Full KLD CPU logits",
+      "source": "local",
+      "version": "QKL2",
+      "size": 1478412,
+      "sha256": "c4a73f6cf242f9048838d1f7e3eb25db21181a4218ef8feac53166203d4d673b"
+    },
+    {
+      "path": "qwenstein-artifacts/g9-input-131072/chain.json",
+      "purpose": "Regression and quality control",
+      "source": "local",
+      "version": "0.1.0",
+      "size": 590364,
+      "sha256": "dae344d9180163cb38ac61c13de206fcc494aaa48bb564df0bb0d8f4083b7558"
+    },
+    {
+      "path": "qwenstein-m3-oracle-e45bb95/encoding_qwen4.py",
+      "purpose": "Tokenizer",
+      "source": "huggingface",
+      "version": "e45bb9529f2e6c3f4c2c91984926a3e1619f296d",
+      "size": 32745,
+      "sha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+      "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/e45bb9529f2e6c3f4c2c91984926a3e1619f296d/encoding_qwen4.py"
+    },
+    {
+      "path": "qwenstein-m3-oracle-e45bb95/tiktoken.model",
+      "purpose": "Tokenizer",
+      "source": "huggingface",
+      "version": "e45bb9529f2e6c3f4c2c91984926a3e1619f296d",
+      "size": 4827458,
+      "sha256": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+      "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/e45bb9529f2e6c3f4c2c91984926a3e1619f296d/tiktoken.model"
+    },
+    {
+      "path": "qwenstein-m3-oracle-e45bb95/tokenization_qwen4.py",
+      "purpose": "Tokenizer",
+      "source": "huggingface",
+      "version": "e45bb9529f2e6c3f4c2c91984926a3e1619f296d",
+      "size": 14766,
+      "sha256": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
+      "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/e45bb9529f2e6c3f4c2c91984926a3e1619f296d/tokenization_qwen4.py"
+    },
+    {
+      "path": "qwenstein-m3-oracle-e45bb95/tokenizer_config.json",
+      "purpose": "Tokenizer",
+      "source": "huggingface",
+      "version": "e45bb9529f2e6c3f4c2c91984926a3e1619f296d",
+      "size": 7334,
+      "sha256": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15",
+      "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/resolve/e45bb9529f2e6c3f4c2c91984926a3e1619f296d/tokenizer_config.json"
+    },
+    {
+      "path": "qwenstein/profiles/cpu-host.json",
+      "purpose": "Reference build and tests",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 26,
+      "sha256": "4b6a17f3da632d97933a156c747fe91953832e6d8b987add087e068ae213a87e"
+    },
+    {
+      "path": "qwenstein/profiles/default.qprof",
+      "purpose": "Reference build and tests",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 29144,
+      "sha256": "a244d2c4e4bcd7a1644f62aec4b694fbb56b3569c0b768e3c512c6bd98847687"
+    },
+    {
+      "path": "qwenstein/tests/fixtures/fixture2100-ids.json",
+      "purpose": "Frozen protocol and trace IDs",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 9495,
+      "sha256": "feec26038f4a837c699d95a427ffe691cbf98a27e154ccf0c5f68a16e6fa1c7e"
+    },
+    {
+      "path": "qwenstein/tests/fixtures/qwen4-protocol/fixtures.json",
+      "purpose": "Frozen protocol and trace IDs",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 53225,
+      "sha256": "37387f45dd05c2316fffb17ce9ca31e298463130ce18f340288535cd1826b555"
+    },
+    {
+      "path": "wheels/blobfile-3.0.0-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "3.0.0",
+      "size": 75413,
+      "sha256": "48ecc3307e622804bd8fe13bf6f40e6463c4439eba7a1f9ad49fd78aa63cc658",
+      "url": "https://files.pythonhosted.org/packages/ed/4d/1392562369b1139e741b30d624f09fe7091d17dd5579fae5732f044b12bb/blobfile-3.0.0-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/certifi-2026.11.20-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "2026.11.20",
+      "size": 127913,
+      "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+      "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/charset_normalizer-3.5.3-cp312-cp312-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "3.5.3",
+      "size": 214472,
+      "sha256": "40b2ba91f0851aa864994b3c7022e4d96d09026717e6a72e44410d6fb3a74a13",
+      "url": "https://files.pythonhosted.org/packages/82/78/7913aa5816c1606298274f47caf208efdd4245a0da1e309a13e518cc007b/charset_normalizer-3.5.3-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "path": "wheels/colorama-0.4.6-py2.py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "0.4.6",
+      "size": 25335,
+      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+      "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl"
+    },
+    {
+      "path": "wheels/filelock-4.7.0-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "4.7.0",
+      "size": 250968,
+      "sha256": "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b",
+      "url": "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/fsspec-2026.9.0-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "2026.9.0",
+      "size": 221738,
+      "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+      "url": "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/huggingface_hub-0.36.2-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "0.36.2",
+      "size": 566395,
+      "sha256": "48f0c8eac16145dfce371e9d2d7772854a4f591bcb56c9cf548accf531d54270",
+      "url": "https://files.pythonhosted.org/packages/a8/af/48ac8483240de756d2438c380746e7130d1c6f75802ef22f3c6d49982787/huggingface_hub-0.36.2-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/idna-3.22-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "3.22",
+      "size": 70668,
+      "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+      "url": "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/lxml-5.4.0-cp312-cp312-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "5.4.0",
+      "size": 3817095,
+      "sha256": "1dc4ca99e89c335a7ed47d38964abcb36c5910790f9bd106f2a8fa2ee0b909d2",
+      "url": "https://files.pythonhosted.org/packages/91/1e/05ddcb57ad2f3069101611bd5f5084157d90861a2ef460bf42f45cced944/lxml-5.4.0-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "path": "wheels/numpy-2.5.5-cp312-cp312-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "2.5.5",
+      "size": 12580189,
+      "sha256": "919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30",
+      "url": "https://files.pythonhosted.org/packages/d1/71/b1ce51834c21020d189332979d38ba7350eb6cd7ca8c8ec424a663b0ca6f/numpy-2.5.5-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "path": "wheels/packaging-26.4-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "26.4",
+      "size": 140049,
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/pycryptodomex-3.23.0-cp37-abi3-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "3.23.0",
+      "size": 1803124,
+      "sha256": "52e5ca58c3a0b0bd5e100a9fbc8015059b05cffc6c66ce9d98b4b45e023443b9",
+      "url": "https://files.pythonhosted.org/packages/69/96/11f36f71a865dd6df03716d33bd07a67e9d20f6b8d39820470b766af323c/pycryptodomex-3.23.0-cp37-abi3-win_amd64.whl"
+    },
+    {
+      "path": "wheels/pyyaml-6.0.5-cp312-cp312-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "6.0.5",
+      "size": 154977,
+      "sha256": "f570b8a68c24563f835c398a63114daabc93edac6d96500018bf944ebe6b3e17",
+      "url": "https://files.pythonhosted.org/packages/53/e8/1f393fa258c0f26d284e8d511b928106754871d2b62a1bb3365aaf220540/pyyaml-6.0.5-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "path": "wheels/regex-2026.12.19-cp312-cp312-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "2026.12.19",
+      "size": 285556,
+      "sha256": "8c4933dc5f379102be00782062219e1a4529577facc34b232f621d7a1536813f",
+      "url": "https://files.pythonhosted.org/packages/e4/fb/deaa8af3fee0571ea48060cfc0fffd9a081576ddc1f6acb06395fe768d43/regex-2026.12.19-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "path": "wheels/requests-2.34.2-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "2.34.2",
+      "size": 73075,
+      "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+      "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/safetensors-0.8.0-cp310-abi3-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "0.8.0",
+      "size": 355540,
+      "sha256": "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f",
+      "url": "https://files.pythonhosted.org/packages/1b/6d/3fba214c1e5e0f69991677ec3bc17023f0421776975e1de0c682dca475e2/safetensors-0.8.0-cp310-abi3-win_amd64.whl"
+    },
+    {
+      "path": "wheels/tiktoken-0.11.0-cp312-cp312-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "0.11.0",
+      "size": 884282,
+      "sha256": "45927a71ab6643dfd3ef57d515a5db3d199137adf551f66453be098502838b0f",
+      "url": "https://files.pythonhosted.org/packages/f5/6e/5b71578799b72e5bdcef206a214c3ce860d999d579a3b56e74a6c8989ee2/tiktoken-0.11.0-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "path": "wheels/tokenizers-0.21.0-cp39-abi3-win_amd64.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "0.21.0",
+      "size": 2389192,
+      "sha256": "87841da5a25a3a5f70c102de371db120f41873b854ba65e52bccd57df5a3780c",
+      "url": "https://files.pythonhosted.org/packages/44/69/d21eb253fa91622da25585d362a874fa4710be600f0ea9446d8d0217cec1/tokenizers-0.21.0-cp39-abi3-win_amd64.whl"
+    },
+    {
+      "path": "wheels/tqdm-4.70.2-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "4.70.2",
+      "size": 80326,
+      "sha256": "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e",
+      "url": "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/transformers-4.48.1-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "4.48.1",
+      "size": 9665001,
+      "sha256": "24be0564b0a36d9e433d9a65de248f1545b6f6edce1737669605eb6a8141bbbb",
+      "url": "https://files.pythonhosted.org/packages/7b/9f/92d3091c44cb19add044064af1bf1345cd35fbb84d32a3690f912800a295/transformers-4.48.1-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/typing_extensions-4.16.0-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "4.16.0",
+      "size": 45571,
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+    },
+    {
+      "path": "wheels/urllib3-2.8.1-py3-none-any.whl",
+      "purpose": "Python 3.12 Windows tokenizer dependency",
+      "source": "pypi",
+      "version": "2.8.1",
+      "size": 137362,
+      "sha256": "12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435",
+      "url": "https://files.pythonhosted.org/packages/2a/6c/4df62db7d535c9b55abf7dfc92f86f15234eb82f7f45ce9ffc2be9f70743/urllib3-2.8.1-py3-none-any.whl"
+    },
+    {
+      "path": "qwenstein/tests/fixtures/fixture_4k.json",
+      "purpose": "Reference build and tests",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 20322,
+      "sha256": "0cf4ca9dcfc00ec1a114120ef46234a9e18aa7abbaf514cb06eb3d8e8b4743d0"
+    },
+    {
+      "path": "qwenstein/tests/fixtures/rope.json",
+      "purpose": "Reference build and tests",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 11542,
+      "sha256": "30c332587d3bd231481bfc0a269c3926fea28b3393d041694f5237ccfb31dcef"
+    },
+    {
+      "path": "qwenstein/tools/vram_hold.cu",
+      "purpose": "Reference build and tests",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 732,
+      "sha256": "27058221950ba0dbcce85ac081090befe24919393547f1db367fa5dbc8622d66"
+    },
+    {
+      "path": "qwenstein/tests/quality/kld/corpus.json",
+      "purpose": "Regression and quality control",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 207184,
+      "sha256": "2201766279504b2c4c708121048cb249afeeb07d90800ab4895d5e883a220cdb"
+    },
+    {
+      "path": "qwenstein/tests/quality/kld/n0.json",
+      "purpose": "Regression and quality control",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 2885,
+      "sha256": "d6631423f35af265e3ac618383a24a2504ce1e8fc12d502d9615a9d0e3c4cbc6"
+    },
+    {
+      "path": "qwenstein/tests/quality/kld/thresholds.json",
+      "purpose": "Regression and quality control",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 711,
+      "sha256": "e13ef84d29ab38e05894ada3dbe7a4ede71453ae0dd113a5f76bab79309280a2"
+    },
+    {
+      "path": "qwenstein/tests/regression/reference.json",
+      "purpose": "Regression contract",
+      "source": "git",
+      "version": "0.1.0",
+      "size": 344,
+      "sha256": "e2bf867df7cc300cf28f59e1b8a186f29438787913b27e14b49654b94ecfedd5"
+    }
+  ]
+}

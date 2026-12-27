@@ -1,0 +1,46 @@
+name: Level 0
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ggml-org/llama.cpp
+          ref: aa16847d7c49c1094d076dc8e1cdd2413b485a98
+          path: target/llama.cpp
+          persist-credentials: false
+      - name: Build CPU GGML and CUDA stubs
+        run: bash scripts/build-offline.sh
+        env:
+          LLAMA_CPP_SOURCE: ${{ github.workspace }}/target/llama.cpp
+      - name: Run Level 0
+        run: ./scripts/test.ps1 -Level 0 -BuildDirectory target/ci-stubs -OutputDirectory "$env:RUNNER_TEMP/level-0"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: level-0
+          path: ${{ runner.temp }}/level-0
+          retention-days: 7

@@ -1,0 +1,117 @@
+name: Windows x64 build
+
+on:
+  workflow_dispatch:
+    inputs:
+      clean:
+        description: Bypass all caches
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref_type == 'branch'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check toolchain and compute keys
+        id: tools
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong checkout' }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vc = "$vs\VC\Auxiliary\Build\vcvars64.bat"
+          @'
+          param($vc)
+          cmd.exe /d /c "call `"$vc`" >nul && set" | ForEach-Object {
+              if ($_ -match '^([^=]+)=(.*)$') {
+                  [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+              }
+          }
+          '@ | Set-Content "$env:RUNNER_TEMP/msvc.ps1"
+          & "$env:RUNNER_TEMP/msvc.ps1" $vc
+          Get-Command cl, ninja, cmake, python, rustc, cargo
+          if ($env:CUDA_PATH -or (Get-Command nvcc -ErrorAction SilentlyContinue)) { throw 'Expected no CUDA' }
+          python --version
+          rustc -vV
+          Get-PSDrive -PSProvider FileSystem
+          if ((Get-Item $env:RUNNER_TEMP).PSDrive.Free -lt 6GB) { throw 'Low disk space' }
+          "native=$(./scripts/native-cache.ps1)" >> $env:GITHUB_OUTPUT
+          "rust=$(rustc --version)" >> $env:GITHUB_OUTPUT
+          "vc=$vc" >> $env:GITHUB_OUTPUT
+          # Keep dependency paths in Rust diagnostics outside the runner's user profile.
+          "CARGO_HOME=$env:RUNNER_TEMP/cargo-home" >> $env:GITHUB_ENV
+          python -I -B scripts/test_windows_build.py
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !inputs.clean }}
+        with:
+          key: cargo-x86_64-pc-windows-msvc-${{ steps.tools.outputs.rust }}-${{ hashFiles('Cargo.lock') }}
+          path: |
+            ${{ runner.temp }}/cargo-home/registry/index
+            ${{ runner.temp }}/cargo-home/registry/cache
+      # Fork PRs can read base-branch caches. Keep loose NVIDIA DLLs out of public caches.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.event.repository.private && !inputs.clean }}
+        id: native
+        with:
+          key: windows-native-v1-${{ steps.tools.outputs.native }}
+          path: ${{ runner.temp }}/native-cache
+      - name: Build and package
+        env:
+          HIT: ${{ steps.native.outputs.cache-hit }}
+          VC: ${{ steps.tools.outputs.vc }}
+          KEY: ${{ steps.tools.outputs.native }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          & "$env:RUNNER_TEMP/msvc.ps1" $env:VC
+          $work = $env:RUNNER_TEMP
+          $cache = "$work/native-cache"
+          if ($env:KEY -ne (./scripts/native-cache.ps1)) { throw 'Toolchain changed' }
+          $options = @{}
+          if ($env:HIT -eq 'true') {
+              if (!(Test-Path "$cache/$env:KEY/manifest.json")) { throw 'Missing cache' }
+              Write-Host 'CUDA download bytes 0'
+          } else {
+              if (Test-Path $cache) { throw 'Partial cache match' }
+              $pin = (Select-String '^set\(LLAMA_CPP_PIN "([0-9a-f]{40})"\)' native/ggml/CMakeLists.txt).Matches.Groups[1].Value
+              if (!$pin) { throw 'Missing llama.cpp pin' }
+              git init "$work/llama"
+              git -C "$work/llama" fetch --depth 1 https://github.com/ggml-org/llama.cpp.git $pin
+              git -C "$work/llama" checkout --detach FETCH_HEAD
+              $prepare = [Diagnostics.Stopwatch]::StartNew()
+              ./scripts/prepare-cuda.ps1 -OutputDirectory "$work/cuda"
+              Write-Host "CUDA preparation seconds $($prepare.Elapsed.TotalSeconds)"
+              $options = @{ LlamaSource = "$work/llama"; CudaToolkit = "$work/cuda" }
+          }
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          ./scripts/build.ps1 @options -NativeCache $cache -OutputDirectory "$work/dist" -Jobs 2
+          Write-Host "Build seconds $($timer.Elapsed.TotalSeconds)"
+          $timer.Restart()
+          ./scripts/package-windows.ps1 -Bin "$work/dist/bin" -BuildManifest "$work/dist/package-inputs.json" -OutputDirectory "$work/package"
+          Write-Host "Package seconds $($timer.Elapsed.TotalSeconds)"
+          Get-ChildItem "$work/package"
+          Get-PSDrive -PSProvider FileSystem
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.event.repository.private && !inputs.clean && steps.native.outputs.cache-hit != 'true' }}
+        with:
+          key: windows-native-v1-${{ steps.tools.outputs.native }}
+          path: ${{ runner.temp }}/native-cache
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/package/qwenstein-0.1.0-windows-x64-cuda13.zip
+            ${{ runner.temp }}/package/SHA256SUMS
+            ${{ runner.temp }}/package/contents.json

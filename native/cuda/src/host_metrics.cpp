@@ -1,0 +1,122 @@
+// One byte on stdin requests one line on stdout. No CUDA context or GPU work.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <pdh.h>
+#include <pdhmsg.h>
+#include <nvml.h>
+#include <cmath>
+#include <cwchar>
+#include <cstdio>
+#include <cstdint>
+#include <optional>
+
+using Reading = std::optional<uint64_t>;
+
+static Reading formatted(PDH_HCOUNTER counter, DWORD format = PDH_FMT_DOUBLE) {
+    PDH_FMT_COUNTERVALUE result{};
+    if (!counter || PdhGetFormattedCounterValue(counter, format,
+            nullptr, &result) != ERROR_SUCCESS ||
+        (result.CStatus != PDH_CSTATUS_VALID_DATA && result.CStatus != PDH_CSTATUS_NEW_DATA) ||
+        !std::isfinite(result.doubleValue) || result.doubleValue < 0 || result.doubleValue > 9e15)
+        return {};
+    return static_cast<uint64_t>(result.doubleValue + 0.5);
+}
+
+struct Traffic {
+    Reading rx, tx;
+    bool short_sample = false;
+};
+
+struct Pcie {
+    nvmlFieldValue_t previous[2]{};
+    bool fallback = false;
+
+    Traffic sample(nvmlDevice_t gpu) {
+        if (!fallback) {
+            nvmlFieldValue_t fields[2]{};
+            fields[0].fieldId = NVML_FI_DEV_PCIE_COUNT_RX_BYTES;
+            fields[1].fieldId = NVML_FI_DEV_PCIE_COUNT_TX_BYTES;
+            const auto status = nvmlDeviceGetFieldValues(gpu, 2, fields);
+            fallback = status == NVML_ERROR_NOT_SUPPORTED;
+            if (status == NVML_SUCCESS) {
+                for (const auto& f : fields) {
+                    if (f.nvmlReturn == NVML_ERROR_NOT_SUPPORTED ||
+                        (f.nvmlReturn == NVML_SUCCESS && f.valueType != NVML_VALUE_TYPE_UNSIGNED_LONG_LONG)) {
+                        fallback = true;
+                        break;
+                    }
+                    if (f.nvmlReturn != NVML_SUCCESS || f.timestamp <= 0) return {};
+                }
+            } else if (!fallback) {
+                return {}; // Retry transient errors on the next request.
+            }
+            if (!fallback) {
+                auto rate = [&](int i) -> Reading {
+                    const auto old = previous[i];
+                    const auto& now = fields[i];
+                    previous[i] = now;
+                    const auto us = now.timestamp - old.timestamp;
+                    if (!old.timestamp || us <= 0 || us > 3000000 || now.value.ullVal < old.value.ullVal)
+                        return {};
+                    const double bytes = (now.value.ullVal - old.value.ullVal) * 1e6 / us;
+                    if (bytes > 9e15) return {};
+                    return static_cast<uint64_t>(bytes);
+                };
+                return {rate(0), rate(1), false};
+            }
+        }
+        // Older drivers expose only a short window, not an interval average.
+        auto burst = [&](nvmlPcieUtilCounter_t counter) -> Reading {
+            unsigned kb = 0;
+            if (nvmlDeviceGetPcieThroughput(gpu, counter, &kb) != NVML_SUCCESS) return {};
+            return uint64_t(kb) * 1024;
+        };
+        return {burst(NVML_PCIE_UTIL_RX_BYTES), burst(NVML_PCIE_UTIL_TX_BYTES), true};
+    }
+};
+
+int main(int argc, char** argv) {
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    PDH_HQUERY query{};
+    PDH_HCOUNTER cpu{}, read{}, write{};
+    if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS) {
+        PdhAddEnglishCounterW(query, L"\\Processor(_Total)\\% Processor Time", 0, &cpu);
+        if (argc == 2 && argv[1][0] >= 'A' && argv[1][0] <= 'Z') {
+            wchar_t path[96];
+            swprintf(path, 96, L"\\LogicalDisk(%lc:)\\Disk Read Bytes/sec", wchar_t(argv[1][0]));
+            PdhAddEnglishCounterW(query, path, 0, &read);
+            swprintf(path, 96, L"\\LogicalDisk(%lc:)\\Disk Write Bytes/sec", wchar_t(argv[1][0]));
+            PdhAddEnglishCounterW(query, path, 0, &write);
+        }
+    }
+    const bool initialized = nvmlInit_v2() == NVML_SUCCESS;
+    nvmlDevice_t gpu{};
+    unsigned count = 0;
+    if (initialized && nvmlDeviceGetCount_v2(&count) == NVML_SUCCESS && count == 1 &&
+        nvmlDeviceGetHandleByIndex_v2(0, &gpu) != NVML_SUCCESS) gpu = nullptr;
+    Pcie pcie;
+    ULONGLONG last = 0;
+    while (std::getchar() != EOF) {
+        const auto now = GetTickCount64();
+        const bool ok = query && PdhCollectQueryData(query) == ERROR_SUCCESS;
+        const bool ready = ok && last && now - last <= 3000;
+        last = ok ? now : 0;
+        nvmlUtilization_t util{};
+        const bool busy = gpu && nvmlDeviceGetUtilizationRates(gpu, &util) == NVML_SUCCESS;
+        const Traffic traffic = gpu ? pcie.sample(gpu) : Traffic{};
+        constexpr auto rate = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100;
+        const Reading metrics[] = {ready ? formatted(cpu) : Reading{},
+            busy ? Reading{util.gpu} : Reading{}, traffic.rx, traffic.tx,
+            ready ? formatted(read, rate) : Reading{}, ready ? formatted(write, rate) : Reading{}};
+        std::putchar('[');
+        for (const auto& n : metrics) {
+            if (n) std::printf("%llu,", static_cast<unsigned long long>(*n));
+            else std::fputs("null,", stdout);
+        }
+        std::printf("%d]\n", int(traffic.short_sample));
+        if (std::fflush(stdout) != 0 || std::ferror(stdout)) break;
+    }
+    if (initialized) nvmlShutdown();
+    if (query) PdhCloseQuery(query);
+}

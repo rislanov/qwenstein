@@ -1,0 +1,328 @@
+{
+  "cases": [
+    {
+      "name": "gated_delta::tests::pinned_ggml_outputs_and_each_state_match_across_chunk_cuts",
+      "level": 1
+    },
+    {
+      "name": "protocol::agent_api::tests::agent_requests_normalize_the_same_tool_transcript",
+      "level": 1
+    },
+    {
+      "name": "protocol::tests::g4_numeric_tag_replays_as_text",
+      "level": 1
+    },
+    {
+      "name": "protocol::tests::inactive_controls_and_invalid_utf8_follow_official_parser",
+      "level": 1
+    },
+    {
+      "name": "protocol::tests::official_prompt_ids_and_revised_tool_result_prefix",
+      "level": 1
+    },
+    {
+      "name": "protocol::tests::stream_reconstructs_the_official_assistant_and_tool_calls",
+      "level": 1
+    },
+    {
+      "name": "protocol::tests::counts_generated_text_ids_independently_of_parser_deltas",
+      "level": 1
+    },
+    {
+      "name": "qsa::q8::tests::packed_queries_match_independent_effective_q8_attention",
+      "level": 1
+    },
+    {
+      "name": "qsa::q8::tests::real_rows_and_writer_edges_match_the_independent_q8_oracle",
+      "level": 1
+    },
+    {
+      "name": "quant::tests::pinned_rows_match_gguf_py_and_scalar",
+      "level": 1
+    },
+    {
+      "name": "runtime::cpu_rows::tests::cpu_four_rows_match_ggml",
+      "level": 1
+    },
+    {
+      "name": "runtime::engine::c2_tests::op_embed_ple",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c2_tests::op_hc_matches_trace",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c3_tests::op_gdn_spike",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c3_tests::op_gdn_pack_matches_avx2",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c4_tests::qsa_pool_batch_one_spike",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c5_tests::op_moe_indexed_slots_match_a2",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c6_tests::doorbell_one_miss",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c8_tests::graph_matches_eager",
+      "level": 2
+    },
+    {
+      "name": "runtime::mmvq_tests::mmvq_matches_ggml_cuda",
+      "level": 2
+    },
+    {
+      "name": "runtime::mmvq_tests::prefill_shared_layer0_spike",
+      "level": 2
+    },
+    {
+      "name": "runtime::cpu_pool::prefill::tests::prefill_cpu_vs_decode",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c3_tests::gdn_chunk_one_spike",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c3_tests::gdn_chunked_vs_scan",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c3_tests::op_gdn_sequence",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c4_tests::op_qsa_sequence",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c4_tests::op_qsa_spike",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c4_tests::qsa_prefill_vs_decode",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c4_tests::topk_matches_heap",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c5_tests::op_moe_matches_trace",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c6_tests::doorbell_panic",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c6_tests::doorbell_roundtrip",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c6_tests::doorbell_stall",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c6_tests::prefill_job_rebind_rejects_used_buffers",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c6_tests::prefill_job_roundtrip",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c7_tests::prefill_gdn_phase_fixture",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c7_tests::prefill_matches_decode_fixture",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::c8_tests::graph_rebind_doorbells",
+      "level": 2
+    },
+    {
+      "name": "runtime::engine::tests::load_budget",
+      "level": 2
+    },
+    {
+      "name": "runtime::mmvq_tests::mmq_matches_mmvq",
+      "level": 2
+    },
+    {
+      "name": "runtime::mmvq_tests::paired_gemv_preserves_single_column_results",
+      "level": 2
+    },
+    {
+      "name": "runtime::mmvq_tests::prefill_shared_batch_vs_step",
+      "level": 2
+    },
+    {
+      "name": "chat_http::tests::failed_plain_completion_keeps_the_published_anchor",
+      "level": 3
+    },
+    {
+      "name": "chat_http::server::boolean_prefix_checkpoint_ownership",
+      "level": 3
+    },
+    {
+      "name": "chat_http::server::http_prefill_retry_returns_clean_reply",
+      "level": 3
+    },
+    {
+      "name": "chat_http::server::allocation_failure_returns_http_503_and_retries",
+      "level": 3
+    },
+    {
+      "name": "protocol::tests::bare_boolean_pinned_sse_and_plain",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::fitted_server_restores_warm_logits",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::adapt_deterministic",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::adapt_replay_exact",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::adapt_restore_prefill",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::checkpoint_restore",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::checkpoint_restore_static",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::eager_smoke_and_recovery",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::joined_prefill_respects_expert_lease_budget",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::native_prefill_capability_matches_session_mode",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::prefill_allocation_failure_preserves_checkpoint",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::prefill_budget_covers_session_and_first_chunk",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::prefill_job_stall",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::prefill_rejected_callback_keeps_committed_prefix",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::recovery_failed_prefill_replay_returns_to_checkpoint",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::recovery_rejects_untracked_window_history",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::recovery_replays_committed_prefill",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::requests_with_vram_pressure",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::rollback",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::rollback_waits_for_late_owner_before_reuse",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::runtime_allocation_failure_recovers_graph_checkpoint_and_window",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::server_adaptive_prefill_restores_prompt_frontier",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::server_prefill_restores_prompt_frontier",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::server_route_capture_preserves_prefill_phases",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::short_suffix_waits_for_late_owner_after_restore",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::c7_tests::window_invariance",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prompt_cache_disk::tests::cancelled_archive_write_leaves_only_the_lock",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prompt_cache_ram::full_ram_fixed",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prefill_retry_first_chunk",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prefill_cold_tail_threshold",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prefill_fixed_tool_chain",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prefill_recovery_reuses_selected_threshold",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prefill_threshold_receipt",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::adaptive_cache_publish_fenced",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prompt_cache_ram::ram_cache_switch_restores_the_same_continuation_as_cold_prefill",
+      "level": 3
+    }
+  ]
+}

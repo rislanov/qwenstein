@@ -1,0 +1,113 @@
+{
+  "close_to_both_ui_s": 0.2246805999893695,
+  "errors": [],
+  "offline": [],
+  "control": {
+    "wire": {
+      "events": 384,
+      "done": true,
+      "usage": {
+        "prompt_tokens": 1521,
+        "completion_tokens": 384,
+        "total_tokens": 1905,
+        "prompt_tokens_details": {
+          "cached_tokens": 1495
+        }
+      }
+    },
+    "snapshot": {
+      "phase": "complete",
+      "request": 2,
+      "capacity": 131072,
+      "prefix": 1495,
+      "prompt": 26,
+      "done": 26,
+      "output": 384,
+      "swaps": 744,
+      "queued": null,
+      "promotion": [
+        35,
+        25,
+        182
+      ],
+      "ramCache": 349006498
+    },
+    "request_timing": {
+      "completed": true,
+      "prompt_ids": 1521,
+      "new_ids": 26,
+      "cached_ids": 1495,
+      "cache_source": "ram",
+      "generated_ids": 384,
+      "generated_ids_sha256": "3f787365eba2d995841170320c7ce9a7a9a326e2854021d40ace49fceda38a84"
+    }
+  },
+  "cancelled": {
+    "wire": {
+      "events": 32,
+      "done": false
+    },
+    "snapshot": {
+      "phase": "failed",
+      "request": 3,
+      "capacity": 131072,
+      "prefix": 1495,
+      "prompt": 26,
+      "done": 26,
+      "output": 33,
+      "swaps": 0,
+      "queued": null,
+      "promotion": null,
+      "ramCache": 216392242
+    },
+    "request_timing": {
+      "completed": false,
+      "prompt_ids": 1521,
+      "new_ids": 26,
+      "cached_ids": 1495,
+      "cache_source": "ram-active",
+      "generated_ids": 33,
+      "generated_ids_sha256": "7402b67fc55ae3cd6e7baea73c6bb59e7db711aec075908054a6e1dd60334876"
+    }
+  },
+  "retry": {
+    "wire": {
+      "events": 384,
+      "done": true,
+      "usage": {
+        "prompt_tokens": 1521,
+        "completion_tokens": 384,
+        "total_tokens": 1905,
+        "prompt_tokens_details": {
+          "cached_tokens": 1495
+        }
+      }
+    },
+    "snapshot": {
+      "phase": "complete",
+      "request": 4,
+      "capacity": 131072,
+      "prefix": 1495,
+      "prompt": 26,
+      "done": 26,
+      "output": 384,
+      "swaps": 744,
+      "queued": null,
+      "promotion": [
+        35,
+        25,
+        182
+      ],
+      "ramCache": 349006498
+    },
+    "request_timing": {
+      "completed": true,
+      "prompt_ids": 1521,
+      "new_ids": 26,
+      "cached_ids": 1495,
+      "cache_source": "active",
+      "generated_ids": 384,
+      "generated_ids_sha256": "3f787365eba2d995841170320c7ce9a7a9a326e2854021d40ace49fceda38a84"
+    }
+  }
+}

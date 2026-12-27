@@ -1,0 +1,112 @@
+# Running the local server
+
+[English](running.md) · [Русский](running_RU.md) · [Srpski](running_SR.md)
+
+From the repository root after [building](development.md) and [restoring inputs](model.md), run in PowerShell. The last argument covers prompt and output together (4096–262144 IDs).
+
+```powershell
+$model = '..\qwenstein-artifacts\252c8a4e'
+$first = Join-Path $model 'Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'
+$second = Join-Path $model 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
+.\target\dist\bin\qwenstein.exe serve $first $second 8080 131072
+```
+
+In a second shell verify `qwen4-local` with `Invoke-RestMethod http://127.0.0.1:8080/v1/models`. Match client limits to server capacity.
+
+The `CPU placement` line shows the Windows processor group, worker count, logical processor IDs and host ID. Within the primary group, the server respects process affinity and default CPU sets. It selects one worker per physical core in the fastest available class, including all cores on a single-class CPU. The host uses a slower core first, then a spare fast core, then an SMT sibling. If no logical processor remains, the server reserves one core for the host. Restart after changing affinity.
+
+The reference machine uses a Core i5-14600KF. Other topologies and small pools are experimental. On a slow CPU, long prompts may hit the GPU wait deadline. Check for timeouts before relying on a reduced worker count.
+
+Build into a fresh directory. Keep the previous build and settings together for rollback.
+
+## OpenCode 2 · `opencode.jsonc`
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "qwenstein/qwen4-local",
+  "providers": {
+    "qwenstein": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "local" },
+      "models": {
+        "qwen4-local": {
+          "name": "qwen4-local",
+          "limit": { "context": 131072, "output": 4096 },
+          "compatibility": { "maxTokensField": "max_tokens" },
+          "body": {
+            "temperature": 0,
+            "chat_template_kwargs": { "enable_thinking": false }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+This example uses greedy decoding and turns off reasoning so that all 4,096 output tokens are available for the reply and tool calls. To enable reasoning, remove `chat_template_kwargs` from `body` and keep `temperature` at `0`. The server defaults to `high`. Reasoning counts toward `output`, so increase that limit if replies are cut short. Do not combine `enable_thinking: false` with `reasoning_effort` set to `low`, `high` or `xhigh`.
+
+## Settings and rollback
+
+Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '..\cache-check'` isolates cache files. Size limits accept bytes or `M` and `G` suffixes. Use a separate nonzero port in `QWENSTEIN_ENGINE_TELEMETRY_PORT` for Live.
+
+| Setting | Default | When to change it and how to roll back |
+|---|---|---|
+| `serve SHARD1 SHARD2 PORT CONTEXT` | Required arguments | Set the model files, loopback port and total token capacity. Set client limits to fit. |
+| `--adapt 0` | Automatic expert placement | Force static placement. Remove `--adapt 0` to restore automatic selection. |
+| `--cpu-workers N` | `auto` | Set a positive upper limit on CPU workers for `serve`, `bench` or `kld`. For example, use `--cpu-workers 4`. Omit the flag or pass `auto` to restore automatic selection. |
+| `QWEN_ON_DEMAND` | Off | Set to `1` for experimental on-demand expert loading on eligible warm turns. Unset to roll back. |
+| `QWENSTEIN_LIVE_HARDWARE` | On with live telemetry | Set to `0` before launch to disable the shared Windows CPU, GPU, PCIe and disk sampler. [Measurement scope](../tools/live/README.md#windows-host-counters) |
+| `QWENSTEIN_ENGINE_GEOMETRY` | `fixed` on qualified capacities | Use `floating` to size the arena from live VRAM if fixed admission fails. Set `fixed` to restore fixed geometry. |
+| `QWENSTEIN_ENGINE_PREFILL_RETRY` | Enabled | Use `0` to diagnose a delayed CPU job without chunk retry. Unset to restore retry. |
+| `QWENSTEIN_ENGINE_BARE_BOOLEAN` | `1` | Use `0` for strict parsing of boolean tool arguments. Set `1` to restore compatible parsing. |
+| `QWENSTEIN_ENGINE_CACHE_RAM` | Minimum of 16 GiB, 25% of RAM and RAM minus GGUF size minus 16 GiB. A zero result from the formula gives a 512 MiB active-session and shared-prefix cache. | Set a limit to fit available RAM, or `0` to disable this tier. Unset to restore the formula. The server pauses RAM cache reuse under system memory pressure. |
+| `QWENSTEIN_ENGINE_CACHE_DISK` | Minimum of 32 GiB and 10% of the volume's free space at startup | Set a custom cap or `0` to disable disk. Unset to restore the default. |
+| `QWENSTEIN_ENGINE_CACHE_DIR` | `%LOCALAPPDATA%\Qwenstein\prompt-cache` | Set a dedicated directory for isolated runs, or unset to return to the default. |
+| `QWENSTEIN_ENGINE_CACHE_IDLE_SAVE` | `0` | Try `30` seconds with disk caching to save after idle and preload on the next start. Set `0` to turn both off. |
+| `QWENSTEIN_ENGINE_AGENT_API` | `0` | Use `1` for experimental Responses and Messages. Set `0` to disable them. |
+| `QWENSTEIN_ENGINE_REPLAY_IDS` | Off | Use `1` to log the generated-ID digest for session replay. Unset after capture. |
+| `QWENSTEIN_ENGINE_PREFILL_CPU_TIME` | Off | Use `1` for CPU timing in a diagnostic run. Unset before measuring production timings. |
+
+The build sets `QWENSTEIN_ENGINE_LIB_DIR` and `QWENSTEIN_GGML_LIB_DIR`.
+
+Check `geometry.level`, `slots_per_pool` and `fitted` in `server policy`. If the primary pools do not fit, the server tries smaller pools (`fallback`). A smaller context alone cannot bypass the free VRAM threshold for `fixed`. [Check the available memory](#startup-troubleshooting). Automatic selection of fitted mode requires the bundled profile and at least 700 MiB of free VRAM after loading.
+
+## Keeping disk cache entries
+
+**At startup the server deletes incompatible `.qwc` files in the selected directory.** Use a separate `QWENSTEIN_ENGINE_CACHE_DIR` for each configuration. To preserve a session for diagnosis, stop the server and copy the directory before trying other settings.
+
+The cache key depends on the build (including the backend DLL), model weights, profile, context size, placement mode and memory geometry. Even with the same settings, less free VRAM can switch the server from `primary` to `fallback` and change the key.
+
+The key also includes all `QWENSTEIN_ENGINE_*` variables except `QWENSTEIN_ENGINE_CACHE_*` and `QWENSTEIN_ENGINE_LIB_DIR`. Setting, changing or removing `QWENSTEIN_ENGINE_TELEMETRY_PORT` for Live therefore changes the key.
+
+Token IDs in the cache can reveal prompt text. Keep these files out of bug reports. To disable disk caching, set `$env:QWENSTEIN_ENGINE_CACHE_DISK = '0'` before launch. Existing files remain on disk.
+
+## Restart check
+
+With disk enabled, make a tool call, press Ctrl+C and wait for exit. Restart the same build with the same `serve` arguments, profile, cache directory and `QWENSTEIN_ENGINE_*` settings. In `server policy`, check that `fitted`, `geometry.level`, `slots_per_pool` and `arena_bytes` match the previous run. Continue with the tool result. `X-Qwenstein-Session` is optional. Check `cache_source`, `cached_ids` and `new_ids` in `request timing`. For streaming, `ttft_s` measures the first meaningful event. For JSON it includes the entire reply.
+
+If results diverge, keep logs and cache for diagnosis. Restore the last verified binaries, DLLs and profile with a fresh cache directory. Repeat the model and restart checks.
+
+## Startup troubleshooting
+
+Run `.\target\dist\bin\qwenstein.exe info` before downloading the model. The first two lines have this format.
+
+```text
+<GPU name> sm_89
+<free> MiB free / <total> MiB total VRAM
+```
+
+If startup or the first request fails, look for the full error in the server console.
+
+| Symptom | What to check |
+|---|---|
+| A DLL is missing | Keep `target\dist\bin` intact. Check `CUDA_PATH` and rebuild with the [required tools](development.md). |
+| `open device arena: backend status 3` | CUDA failed. Check the driver, GPU name and `sm_89` with `info`. This build targets GeForce RTX 40 cards with at least 12 GB of VRAM. |
+| `CPU pool needs at least two available logical processors` | Allow at least two logical processors in the same primary group. Check the process affinity mask and CPU sets, then run `info` again. |
+| `pin CPU worker` / `pin graph host outside the worker set` | If affinity changed, restart the server. Rebuild the executable and backend DLL together. |
+| `open device arena: backend status 2` | Memory allocation failed. Close other GPU applications and rerun `info`. Aim for about 10 GiB free. If fixed allocation still fails, try the steps below. |
+| First start appears to stall | The server checks both model files without a progress bar. Wait for the listening address. If a hash fails, [check the files](model.md). |
+
+To size the GPU allocation from available memory, set `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` in the server shell and restart the server. If allocation still fails, try a smaller context and lower the client limit to match. Set the variable back to `fixed` before restarting to restore the default.

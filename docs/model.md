@@ -1,0 +1,29 @@
+# Model inputs
+
+[English](model.md) · [Русский](model_RU.md) · [Srpski](model_SR.md)
+
+Use both UD-Q4_K_M shards of Qwen4-35B-A3B from Unsloth revision `252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c`. The [lock file](../inputs.lock.json) specifies names, sizes, SHA-256 and sources for the shards and reference inputs. A matching model name alone cannot establish compatibility.
+
+## Download options
+
+Run [download-model.ps1](../scripts/download-model.ps1) from the extracted Windows ZIP folder or the repository root in PowerShell 7.4+. It uses `curl.exe` and defaults to `..\qwenstein-artifacts\252c8a4e`. To use another directory, including one with existing shards, pass `-ModelDir`.
+
+```powershell
+$modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'
+```
+
+Rerun the command to resume a `.gguf.part` download. The script checks the size and SHA-256 of each file before renaming it. It also verifies existing GGUF files without downloading them again. If verification fails, move the reported file aside and retry. On success, use `$modelDir` in the [server command](../README.md#quick-start). Keep the original filenames for manual downloads.
+
+[Part 1 · 23.7 GB](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf) · [Part 2 · 11.5 GB](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf) · [SHA-256 checksums](../inputs.lock.json)
+
+## Download or verify with Python
+
+The server, native benchmark and stand share one pair of GGUF files. With Python 3.12, fetch only missing files and check both SHA-256 hashes. Omit `--fetch` for offline verification. The Python downloader starts an interrupted file from scratch. It allows up to four hours per file.
+
+```powershell
+python -I -B bench/quick.py prepare --fetch --model-dir ..\qwenstein-artifacts\252c8a4e
+```
+
+If the shards already exist elsewhere, pass that directory to `--model-dir` and use the same paths for the server. For registered stand tests, move the pair to the location above before [restoring references](restore.md).
+
+[Plan::read](../src/model/plan.rs) checks tensor names, types and dimensions. Keep the original tokenizer, chat template and [placement profile](../profiles/default.qprof) with the build. Changing the tokenizer can invalidate prefix matches and token digests even for identical visible text.

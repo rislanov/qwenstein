@@ -1,0 +1,38 @@
+Unmodified GGML source from https://github.com/ggml-org/llama.cpp/tree/aa16847d7c49c1094d076dc8e1cdd2413b485a98
+SPDX-License-Identifier: MIT. See LICENSE for all copyright and grant terms.
+Headers cover the pinned CUDA host and device compiler passes.
+
+Destination | Pinned source path | SHA-256
+mmvq.cuh | ggml/src/ggml-cuda/mmvq.cuh | b37f8359f519ba90ddecd9cb3ca5f8c2ae05685bfae6813d435d75763c2bb006
+mmvq.cu | ggml/src/ggml-cuda/mmvq.cu | 50c36d090a5a4a42ac633e91ff8f33b0d2aa06f5dc3c225fd31ae9ee9bd89eaf
+quantize.cuh | ggml/src/ggml-cuda/quantize.cuh | 3db9be164f6d9fbfc957d8afef7da73fecb820446c54044c9c4c248d2960a0db
+quantize.cu | ggml/src/ggml-cuda/quantize.cu | 647a88cc5e5106b315e926d9569fea74711295dbae7b51ddde11ec54d957a2a3
+unary.cuh | ggml/src/ggml-cuda/unary.cuh | a8c7e041000ba4e90b37842a3d21003a6d4f83808a118bcb96f86c183ba84e52
+vecdotq.cuh | ggml/src/ggml-cuda/vecdotq.cuh | 5e6882fe30b86f2f1ba294542ec88866c962e8f90500d4e035882eff3942f975
+common.cuh | ggml/src/ggml-cuda/common.cuh | 5a4c61b69273a7622134740c34940eaeece2e884a6b72989a98e6b8a9d64f14f
+mmq.cuh | ggml/src/ggml-cuda/mmq.cuh | f3f4544de566183048bc3cdaee6ccdfe734cd7e301421a5d9c521b5b66a810d5
+convert.cuh | ggml/src/ggml-cuda/convert.cuh | 814918b9a20109b635aa8477119fb20483b941288d2d757f7ee527dbc96c9dd5
+vendors/cuda.h | ggml/src/ggml-cuda/vendors/cuda.h | a61fedd72c3cf0d027a1a2836dc5b936e02e954dc8ced7d2cfad47c9e611ec52
+mmid.cuh | ggml/src/ggml-cuda/mmid.cuh | d6e1945e52b634e327822615ffa2682fb0e8f70c650a612bd5f0b60899b921a7
+mma.cuh | ggml/src/ggml-cuda/mma.cuh | a8bda90584d42803169c081b18b5deca44ea18dbb3bcaa50757793d7d332959a
+mmq-config-pascal-older.cuh | ggml/src/ggml-cuda/mmq-config-pascal-older.cuh | 48bae44f1f0e667fa02fb898859eb18c03961bdbadf53c1e22d98801ed70affe
+mmq-config-pascal-dp4a.cuh | ggml/src/ggml-cuda/mmq-config-pascal-dp4a.cuh | 375327932e07aad5b02024aee93aa45e675f5f63abd3cbe83bf84351b9789f81
+mmq-config-ampere.cuh | ggml/src/ggml-cuda/mmq-config-ampere.cuh | 6de9336a6c2f65c0ad83cbe9303dcd03e8cbb6185d15346133a31421000f6408
+mmq-config-blackwell.cuh | ggml/src/ggml-cuda/mmq-config-blackwell.cuh | 8bec1e65a3a2a58fab1f406225f6ba2f1a4c38a19793dfa255baff69bc044d70
+mmq-load-tiles.cuh | ggml/src/ggml-cuda/mmq-load-tiles.cuh | 2583bb2f978afafc8bbcd9cba40e4cd7c1abbecfaba1bfc93bb2b420ee31f283
+mmq-vec-dot.cuh | ggml/src/ggml-cuda/mmq-vec-dot.cuh | c038cf45ca87552e8c7c81f71f8c908c7d07460a55a571522abd562640c692b3
+ggml-common.h | ggml/src/ggml-common.h | 0061131b615c5721fc88a78feeb22c1f8c450f1c2646a317d80796a653bf595c
+ggml-impl.h | ggml/src/ggml-impl.h | dd1a14239cc07eadf5b32af66fc1c294831033d42507a80c5aae18279e39f51b
+ggml.h | ggml/include/ggml.h | b9d78326a718c78caadb2d64663026853f3995587bbce6faf1a35baf1057cbc1
+ggml-cuda.h | ggml/include/ggml-cuda.h | 9cbfcea49f6da4d07f41dc22fa8dbf870825faaa2a68e34e65fe30ea6c41e042
+ggml-backend.h | ggml/include/ggml-backend.h | 31879e16308b7894f2156d34d0fb4fbf62e919c11799ebe656e5f9b2d2415052
+ggml-alloc.h | ggml/include/ggml-alloc.h | d114067f9099c4a0e2bbc0625c676d4894d9cf0ea27168ee072c7de0e71bb51d
+gguf.h | ggml/include/gguf.h | 108cb431b4e2c04e1ff1f1f21a8588a019da7d1f24ceca610d0d1ff0e24769fa
+LICENSE | LICENSE | 94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d
+mmq-config-gcn.cuh | ggml/src/ggml-cuda/mmq-config-gcn.cuh | a6750fbb5ff78382262cd3b5309dc121664c11529711d0d3f28391708b15a1c0
+mmq-config-cdna.cuh | ggml/src/ggml-cuda/mmq-config-cdna.cuh | 646da8bea13d31d333476cdd0a69429851ad1e59e746037706f600ec3a4521a2
+mmq-config-rdna2.cuh | ggml/src/ggml-cuda/mmq-config-rdna2.cuh | 758be2a33b89018841f432c15cd63009ad212d71eae888a04b4535cb64941aa7
+mmq-config-rdna3.cuh | ggml/src/ggml-cuda/mmq-config-rdna3.cuh | a1ac4f4fa799f2fb200ead23f3403bb0f729d41109b8967c6d76216768aae0cf
+mmq-config-rdna3-5.cuh | ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh | 0b6298eb94c563d3f81f345331fe8bfc2ec79c11ea2162d88dfcfaf403c9d53b
+mmq-config-rdna4.cuh | ggml/src/ggml-cuda/mmq-config-rdna4.cuh | e40c9c5fe85607db07ae351dd6ca13c92caaa238e2a62d5134877d9fbcb5c645
+dequantize.cuh | ggml/src/ggml-cuda/dequantize.cuh | 135b3f11b7e7e49d96b18cc653a0440e79e05591397a3d12f94ce61b58432469

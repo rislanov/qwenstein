@@ -1,0 +1,358 @@
+#include "doorbell.cuh"
+#include "expert_stream.cuh"
+#include "gdn.cuh"
+#include "phase_profile.cuh"
+#include "prefill_stream.cuh"
+#include "qsa_batch.cuh"
+
+#include <cuda.h>
+#include <cuda_runtime_api.h>
+#include <nvml.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <new>
+
+namespace {
+constexpr size_t mib = 1024 * 1024;
+constexpr size_t align(size_t bytes) { return (bytes + 255) & ~size_t{255}; }
+constexpr size_t dense_bytes = 2'560'365'056; // Original 760 dense GGUF tensors.
+constexpr size_t dense_region = 2'560'372'736; // Each tensor starts at a 256-byte boundary.
+
+constexpr size_t geometry_free(size_t actual, size_t primary) {
+    if (primary == 0) return actual;
+    if (actual >= primary) return primary;
+    const size_t fallback = primary - 512 * mib;
+    return actual >= fallback ? fallback : 0;
+}
+
+static_assert(geometry_free(11'000 * mib, 10'500 * mib) ==
+              geometry_free(10'700 * mib, 10'500 * mib));
+static_assert(geometry_free(10'500 * mib, 10'500 * mib) == 10'500 * mib);
+static_assert(geometry_free(10'499 * mib, 10'500 * mib) == 9'988 * mib);
+static_assert(geometry_free(9'988 * mib, 10'500 * mib) == 9'988 * mib);
+static_assert(geometry_free(9'987 * mib, 10'500 * mib) == 0);
+static_assert(geometry_free(9'987 * mib, 0) == 9'987 * mib);
+
+constexpr size_t geometry_after_rejection(size_t attempted, size_t primary, int status) {
+    return status == QW_ENOMEM && attempted == primary ? primary - 512 * mib : 0;
+}
+
+static_assert(geometry_after_rejection(10'500 * mib, 10'500 * mib, QW_ENOMEM) == 9'988 * mib,
+              "retry a rejected primary allocation at the fixed fallback floor");
+static_assert(geometry_after_rejection(9'988 * mib, 10'500 * mib, QW_ENOMEM) == 0);
+static_assert(geometry_after_rejection(10'500 * mib, 10'500 * mib, QW_ECUDA) == 0);
+
+struct GeometryAdmission {
+    size_t primary;
+    uint64_t& actual;
+    uint64_t& selected;
+};
+
+int allocate_arena(qw_ctx& ctx, size_t fixed, size_t available, size_t requested,
+        size_t min_free, bool fixed_geometry, size_t before, size_t level) {
+    const bool fit = (ctx.config.flags & QW_FLAG_FIT_EXPERT_BUDGET) != 0;
+    const bool retry_smaller = fit && !fixed_geometry;
+    auto& budget = ctx.budget;
+    const size_t tables = budget.table_bytes - align(sizeof(QvDev));
+    budget.expert_budget_bytes = fit ? std::min(requested, available) : requested;
+    if (available < budget.expert_budget_bytes) return QW_ENOMEM;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        budget.arena_bytes = fixed + budget.expert_budget_bytes;
+        const auto allocation = cudaMalloc(&ctx.arena, budget.arena_bytes);
+        size_t reduce = 256 * mib;
+        if (allocation == cudaSuccess) {
+            const size_t start = ctx.prefill ? 0 : dense_region;
+            const size_t bytes = ctx.prefill ? budget.arena_bytes : fixed - dense_region;
+            if (cudaMemsetAsync(ctx.arena + start, 0, bytes, ctx.compute) != cudaSuccess ||
+                cudaMemsetAsync(ctx.arena + fixed - tables, 0xFF, tables, ctx.compute) != cudaSuccess ||
+                cudaStreamSynchronize(ctx.compute) != cudaSuccess) return QW_ECUDA;
+            size_t after, total;
+            if (cudaMemGetInfo(&after, &total) != cudaSuccess) return QW_ECUDA;
+            if (after >= min_free) return QW_OK;
+            if (!retry_smaller) {
+                std::fprintf(stderr, "arena rejected: reason=post-allocation-headroom level=%zu "
+                             "free_before=%zu free_after=%zu required=%zu\n",
+                             level, before, after, min_free);
+                return QW_ENOMEM;
+            }
+            reduce = align(min_free - after) + 128 * mib;
+            if (cudaFree(ctx.arena) != cudaSuccess) return QW_ECUDA;
+            ctx.arena = nullptr;
+            std::fprintf(stderr, "arena VRAM after allocation %zu MiB, reducing expert cap by %zu MiB\n",
+                         after / mib, reduce / mib);
+        } else if (allocation != cudaErrorMemoryAllocation) {
+            return QW_ECUDA;
+        } else {
+            cudaGetLastError();
+            if (!retry_smaller) {
+                size_t after, total;
+                if (cudaMemGetInfo(&after, &total) != cudaSuccess) return QW_ECUDA;
+                std::fprintf(stderr, "arena rejected: reason=allocation level=%zu "
+                             "free_before=%zu free_after=%zu required=%zu\n", level, before, after,
+                             static_cast<size_t>(budget.arena_bytes));
+                return QW_ENOMEM;
+            }
+            std::fprintf(stderr, "arena allocation of %zu MiB rejected, reducing expert cap by %zu MiB\n",
+                         budget.arena_bytes / mib, reduce / mib);
+        }
+        if (budget.expert_budget_bytes < reduce) return QW_ENOMEM;
+        budget.expert_budget_bytes -= reduce;
+    }
+    return QW_ENOMEM;
+}
+
+int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geometry) {
+    auto& cfg = ctx.config;
+    auto& b = ctx.budget;
+    b.dense_bytes = dense_bytes;
+    b.dense_alignment_bytes = dense_region - dense_bytes;
+    b.kv_bytes = align(size_t(cfg.capacity) * 10 * 2 * 2 * 272);
+    b.index_bytes = align((cfg.capacity / 4 + 3ULL) * 10 * 128 * sizeof(uint16_t));
+    const bool rollback = (cfg.flags & QW_FLAG_WINDOW_ROLLBACK) != 0;
+    const size_t primary_gdn_bytes = gdn_matrix_bytes + gdn_ring_bytes;
+    b.gdn_bytes = primary_gdn_bytes + (rollback ? gdn_matrix_bytes : 0);
+    b.ple_bytes = align(9ULL * 8192 * sizeof(float));
+    // Shared GDN, QSA, HC, MoE and output scratch for one decode/verify window.
+    const size_t per_token = 248320 + 2 * 8192 + 12288 + 8192 + 5 * 4096 + 512
+        + cfg.capacity / 4 + 2051 + 16 * 2051 + 17 * 16 * 256 + 8 * (2 * 512 + 2048);
+    b.scratch_bytes = align(std::max(per_token * cfg.max_window * sizeof(float),
+        qw_executor_scratch(cfg.capacity, cfg.max_window)));
+    const size_t other_snapshot_bytes = b.ple_bytes + 10 * 3 * 128 * sizeof(uint16_t) + sizeof(QvDev);
+    const size_t full_snapshot_bytes = align(primary_gdn_bytes + other_snapshot_bytes);
+    const size_t rollback_bytes = rollback ? align(gdn_ring_bytes + other_snapshot_bytes) : 0;
+    b.checkpoint_bytes = full_snapshot_bytes + rollback_bytes;
+    b.table_bytes = align(sizeof(QvDev)) + 2 * QW_LAYERS * QW_EXPERTS * sizeof(int32_t);
+    const size_t fixed = dense_region + b.kv_bytes + b.index_bytes + b.gdn_bytes + b.ple_bytes
+        + b.scratch_bytes + b.checkpoint_bytes + b.table_bytes;
+    constexpr size_t experts = QW_INITIAL_SLOTS[0] * qw_slot_bytes(0)
+        + QW_INITIAL_SLOTS[1] * qw_slot_bytes(1) + QW_INITIAL_SLOTS[2] * qw_slot_bytes(2);
+    size_t requested_experts = experts;
+    if (expert_limit) {
+        requested_experts = std::min<uint64_t>(experts, *expert_limit);
+        if (!(cfg.flags & QW_FLAG_DECODE_ONLY))
+            requested_experts = std::max(requested_experts, prefill_expert_lease_bytes);
+    }
+
+    if (cudaStreamCreateWithFlags(&ctx.compute, cudaStreamNonBlocking) != cudaSuccess ||
+        cudaStreamCreateWithFlags(&ctx.copy, cudaStreamNonBlocking) != cudaSuccess ||
+        cudaEventCreateWithFlags(&ctx.copied, cudaEventDisableTiming) != cudaSuccess ||
+        cudaEventCreateWithFlags(&ctx.completed, cudaEventDisableTiming) != cudaSuccess ||
+        cudaEventCreateWithFlags(&ctx.graph_completed, cudaEventDisableTiming) != cudaSuccess ||
+        cudaHostAlloc(&ctx.host_token, sizeof(QvTokenExchange), cudaHostAllocMapped) != cudaSuccess ||
+        cudaHostGetDevicePointer(&ctx.device_token, ctx.host_token, 0) != cudaSuccess) return QW_ECUDA;
+    *ctx.host_token = {};
+    if (cfg.max_window > 1) {
+        if (cudaHostAlloc(&ctx.host_window, sizeof(QvWindowExchange), cudaHostAllocMapped) != cudaSuccess ||
+            cudaHostGetDevicePointer(&ctx.device_window, ctx.host_window, 0) != cudaSuccess) return QW_ECUDA;
+        *ctx.host_window = {};
+    }
+    size_t free_bytes, total_bytes;
+    size_t first_forward_bytes = 0;
+    if (!(cfg.flags & QW_FLAG_DECODE_ONLY)) {
+        int status = qw_prefill_prepare(ctx);
+        if (status == QW_OK) status = qw_qsa_batch_prepare(ctx);
+        if (status == QW_OK) status = qw_prefill_stream_prepare(ctx);
+        if (status != QW_OK) return status;
+        // The first 4K forward used another 138 MiB after session creation.
+        if (cfg.capacity > 4096 || expert_limit) first_forward_bytes = 160 * mib;
+    }
+    if (cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) return QW_ECUDA;
+    size_t sizing_free = geometry_free(free_bytes, geometry ? geometry->primary : 0);
+    if (geometry) geometry->actual = free_bytes;
+    for (;;) {
+        if (geometry) geometry->selected = sizing_free;
+        const size_t arena_minimum = first_forward_bytes + fixed;
+        if (sizing_free < cfg.vram_reserve || sizing_free - cfg.vram_reserve < arena_minimum) {
+            if (geometry) {
+                const size_t floor = geometry->primary - 512 * mib;
+                const size_t required = cfg.vram_reserve <= SIZE_MAX - arena_minimum
+                    ? cfg.vram_reserve + arena_minimum : SIZE_MAX;
+                std::fprintf(stderr, "fixed geometry rejected: reason=admission level=%zu "
+                             "free_before=%zu free_after=%zu required=%zu\n",
+                             sizing_free ? sizing_free : floor, free_bytes, free_bytes,
+                             std::max(required, floor));
+            }
+            return QW_ENOMEM;
+        }
+        const size_t available = sizing_free - cfg.vram_reserve - arena_minimum;
+        if (expert_limit && ctx.prefill_stream && available < prefill_expert_lease_bytes)
+            return QW_ENOMEM;
+        const int status = allocate_arena(ctx, fixed, available, requested_experts,
+            QW_MIN_FREE_BYTES + first_forward_bytes, geometry != nullptr, free_bytes, sizing_free);
+        if (status == QW_OK) break;
+        if (!geometry) return status;
+        const size_t fallback = geometry_after_rejection(sizing_free, geometry->primary, status);
+        if (!fallback) return status;
+        if (ctx.arena && cudaFree(ctx.arena) != cudaSuccess) return QW_ECUDA;
+        ctx.arena = nullptr;
+        sizing_free = fallback;
+    }
+    if (b.expert_budget_bytes < prefill_joined_lease_bytes || cfg.capacity < prefill_joined_rows) {
+        cfg.prefill_chunk = std::min(cfg.prefill_chunk, uint32_t(prefill_attention_rows));
+    }
+
+    uint8_t* cursor = ctx.arena + dense_region;
+    const auto take = [&](size_t bytes) { auto* base = cursor; cursor += bytes; return base; };
+    ctx.kv = take(b.kv_bytes);
+    ctx.index = take(b.index_bytes);
+    ctx.gdn = take(primary_gdn_bytes);
+    if (rollback) ctx.gdn_shadow = reinterpret_cast<float*>(take(gdn_matrix_bytes));
+    ctx.ple = take(b.ple_bytes);
+    ctx.scratch = take(b.scratch_bytes);
+    ctx.checkpoint = take(full_snapshot_bytes);
+    if (rollback) ctx.window_checkpoint = take(rollback_bytes);
+    ctx.dev = reinterpret_cast<QvDev*>(take(align(sizeof(QvDev))));
+    const size_t tables = b.table_bytes - align(sizeof(QvDev));
+    ctx.slot_table = reinterpret_cast<int32_t*>(take(tables));
+    ctx.pool[0] = cursor;
+    return ctx.prefill_stream ? qw_prefill_stream_layout(ctx) : QW_OK;
+}
+}
+
+int qw_info(qw_ctx*, char* json, size_t cap) {
+    if (!json || cap == 0) return QW_EINVAL;
+    unsigned context_flags = 0;
+    const int primary = qw_prepare_primary(&context_flags);
+    if (primary != QW_OK) return primary;
+
+    int device, runtime_version, can_wait_nor;
+    size_t free_bytes, total_bytes;
+    cudaDeviceProp props{};
+    char pci_bus_id[32];
+    CUdevice driver_device;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaGetDeviceProperties(&props, device) != cudaSuccess ||
+        cudaDeviceGetPCIBusId(pci_bus_id, sizeof(pci_bus_id), device) != cudaSuccess ||
+        cudaRuntimeGetVersion(&runtime_version) != cudaSuccess ||
+        cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess ||
+        cuDeviceGet(&driver_device, device) != CUDA_SUCCESS ||
+        cuDeviceGetAttribute(&can_wait_nor, CU_DEVICE_ATTRIBUTE_CAN_USE_STREAM_WAIT_VALUE_NOR,
+                             driver_device) != CUDA_SUCCESS) {
+        return QW_ECUDA;
+    }
+
+    if (nvmlInit_v2() != NVML_SUCCESS) return QW_ECUDA;
+    char driver[NVML_SYSTEM_DRIVER_VERSION_BUFFER_SIZE];
+    nvmlDevice_t nvml_device;
+    unsigned int gen, width;
+    const bool nvml_ok =
+        nvmlDeviceGetHandleByPciBusId_v2(pci_bus_id, &nvml_device) == NVML_SUCCESS &&
+        nvmlSystemGetDriverVersion(driver, sizeof(driver)) == NVML_SUCCESS &&
+        nvmlDeviceGetMaxPcieLinkGeneration(nvml_device, &gen) == NVML_SUCCESS &&
+        nvmlDeviceGetMaxPcieLinkWidth(nvml_device, &width) == NVML_SUCCESS;
+    nvmlShutdown();
+    if (!nvml_ok) return QW_ECUDA;
+
+    char name[2 * sizeof(props.name) + 1];
+    char* escaped = name;
+    for (const char* c = props.name; *c; ++c) {
+        if (*c == '"' || *c == '\\') *escaped++ = '\\';
+        *escaped++ = *c;
+    }
+    *escaped = '\0';
+    constexpr size_t mib = 1024 * 1024;
+    const int written = std::snprintf(
+        json, cap,
+        "{\"gpu\":\"%s\",\"sm\":%d,\"vram_free_mib\":%zu,\"vram_total_mib\":%zu,"
+        "\"driver\":\"%s\",\"cuda\":\"%d.%d\",\"pcie_gen\":%u,\"pcie_width\":%u,"
+        "\"can_map_host_memory\":%d,\"can_use_stream_wait_value_nor\":%d,\"context_schedule\":%u}",
+        name, 10 * props.major + props.minor, free_bytes / mib, total_bytes / mib,
+        driver, runtime_version / 1000, runtime_version % 1000 / 10, gen, width,
+        props.canMapHostMemory, can_wait_nor, context_flags & CU_CTX_SCHED_MASK);
+    return written >= 0 && static_cast<size_t>(written) < cap ? QW_OK : QW_EINVAL;
+}
+
+static int open_context(const qw_config* config, qw_ctx** out, const uint64_t* expert_limit,
+        GeometryAdmission* geometry = nullptr) {
+    if (!out) return QW_EINVAL;
+    *out = nullptr;
+    if (!config || !config->capacity || config->capacity > 1'048'576 ||
+        !config->max_window || config->max_window > QW_MAX_WINDOW || !config->prefill_chunk ||
+        config->prefill_chunk > prefill_joined_rows || config->vram_reserve < QW_MIN_FREE_BYTES ||
+        ((config->flags & QW_FLAG_WINDOW_ROLLBACK) && config->max_window == 1)) return QW_EINVAL;
+
+    const int primary = qw_prepare_primary(nullptr);
+    if (primary != QW_OK) return primary;
+    int device, major, minor;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) != cudaSuccess ||
+        major != 8 || minor != 9) return QW_ECUDA;
+    auto* ctx = new (std::nothrow) qw_ctx{};
+    if (!ctx) return QW_ENOMEM;
+    ctx->config = *config;
+    const int status = initialize(*ctx, expert_limit, geometry);
+    if (status != QW_OK) {
+        qw_close(ctx);
+        return status;
+    }
+    *out = ctx;
+    return QW_OK;
+}
+
+int qw_open(const qw_config* config, qw_ctx** out) {
+    return open_context(config, out, nullptr);
+}
+
+extern "C" QW_API int qw_open_budgeted(const qw_config* config, uint64_t expert_bytes, qw_ctx** out) {
+    return open_context(config, out, &expert_bytes);
+}
+
+extern "C" QW_API int qw_open_fixed_geometry(const qw_config* config, uint64_t primary,
+        uint64_t* actual, uint64_t* selected, qw_ctx** out) {
+    if (!config || primary <= 512 * mib || !actual || !selected) return QW_EINVAL;
+    GeometryAdmission geometry{primary, *actual, *selected};
+    return open_context(config, out, nullptr, &geometry);
+}
+
+int qw_release_graphs(qw_ctx& ctx) {
+    int result = QW_OK;
+    const auto release = [&](cudaGraphExec_t& exec) {
+        if (!exec) return;
+        if (cudaGraphExecDestroy(exec) == cudaSuccess) {
+            exec = nullptr;
+        } else {
+            result = QW_ECUDA;
+        }
+    };
+    release(ctx.decode_graph);
+    release(ctx.ingest_graph);
+    for (auto& exec : ctx.window_graphs) release(exec);
+    for (auto& exec : ctx.suffix_ingest_graphs) release(exec);
+    for (auto& exec : ctx.suffix_head_graphs) release(exec);
+    return result;
+}
+
+void qw_close(qw_ctx* ctx) {
+    if (!ctx) return;
+    if (ctx->copy) cudaStreamSynchronize(ctx->copy);
+    if (ctx->compute) cudaStreamSynchronize(ctx->compute);
+    qw_release_graphs(*ctx);
+    delete ctx->profile;
+    qw_adapt_drop(*ctx);
+    qw_prefill_stream_drop(*ctx);
+    qw_prefill_drop(*ctx);
+    qw_qsa_batch_drop(*ctx);
+    if (ctx->baseline_mapped_staging) cudaFree(ctx->baseline_mapped_staging);
+    if (ctx->baseline_mapped_hits) cudaFree(ctx->baseline_mapped_hits);
+    if (ctx->baseline_resident_device) cudaFree(ctx->baseline_resident_device);
+    if (ctx->arena) cudaFree(ctx->arena);
+    if (ctx->host_window) cudaFreeHost(ctx->host_window);
+    if (ctx->host_token) cudaFreeHost(ctx->host_token);
+    if (ctx->copied) cudaEventDestroy(ctx->copied);
+    if (ctx->completed) cudaEventDestroy(ctx->completed);
+    if (ctx->graph_completed) cudaEventDestroy(ctx->graph_completed);
+    if (ctx->copy) cudaStreamDestroy(ctx->copy);
+    if (ctx->compute) cudaStreamDestroy(ctx->compute);
+    delete ctx;
+}
+
+int qw_stats(qw_ctx* ctx, void* out, size_t bytes) {
+    if (!ctx || !out || bytes < sizeof(qw_budget)) return QW_EINVAL;
+    size_t free_bytes, total_bytes;
+    if (cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) return QW_ECUDA;
+    ctx->budget.vram_free_bytes = free_bytes;
+    *static_cast<qw_budget*>(out) = ctx->budget;
+    return QW_OK;
+}

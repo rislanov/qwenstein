@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Qwenstein</title>
+  <link rel="icon" href="favicon.png" type="image/png" />
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <header>
+      <img src="favicon.png" width="36" height="36" alt="" />
+      <strong>Qwenstein</strong>
+      <span class="demo">Qwen4-35B-A3B</span>
+      <nav>
+        <div>
+          <i></i>
+          <span class="demo">Simulation</span><span id="status" role="status"></span>
+        </div>
+        <button id="hold">Ⅱ　Pause</button>
+        <button id="again" class="demo">↻　Replay</button>
+      </nav>
+    </header>
+    <section id="metrics" aria-label="Request metrics">
+      <article>
+        <small>tok/s</small>
+        <b>Decode</b>
+        <div class="value" id="tps"></div>
+        <canvas id="tpsPlot"></canvas>
+      </article>
+      <article>
+        <small>tok/s</small>
+        <b>Prefill</b>
+        <div class="value" id="prefill"></div>
+        <canvas id="prefillPlot"></canvas>
+      </article>
+      <article>
+        <small>s</small>
+        <b>TTFT</b>
+        <div class="value" id="ttft"></div>
+        <canvas id="ttftPlot"></canvas>
+      </article>
+      <article>
+        <small>%</small>
+        <b>Expert hit</b>
+        <div class="value" id="hit"></div>
+        <canvas id="hitPlot"></canvas>
+      </article>
+    </section>
+    <section id="system" hidden aria-label="System readings">
+      <article><small>%</small><b>CPU · host</b><div class="value" id="cpuLive"></div><canvas id="cpuTrend"></canvas></article>
+      <article><small>%</small><b>GPU · device</b><div class="value" id="gpuLive"></div><canvas id="gpuTrend"></canvas></article>
+      <article>
+        <small>MiB/s</small><b id="linkLabel">PCIe</b>
+        <div class="pair"><span>RX <b id="rxLive"></b></span><span>TX <b id="txLive"></b></span></div>
+        <canvas id="linkTrend" aria-label="Combined GPU receive and transmit rate"></canvas>
+      </article>
+      <article>
+        <small>MiB/s</small><b id="diskLabel">Disk</b>
+        <div class="pair"><span>Read <b id="readLive"></b></span><span>Write <b id="writeLive"></b></span></div>
+        <canvas id="diskTrend" aria-label="Combined disk read and write rate"></canvas>
+      </article>
+    </section>
+    <main>
+      <section>
+        <div class="row">
+          <div>
+            <h2>Throughput</h2>
+            <p id="phase"></p>
+          </div>
+          <div>
+            <button value="30" aria-pressed="false">30s</button>
+            <button value="60" aria-pressed="true">60s</button>
+          </div>
+        </div>
+        <canvas
+          id="chart"
+          aria-label="Decode throughput in tokens per second"
+        ></canvas>
+      </section>
+      <section id="mem">
+        <h2>Memory</h2>
+        <p class="demo">Allocation by storage tier · GiB</p>
+        <div id="tiers"></div>
+      </section>
+      <section>
+        <div class="row">
+          <h2>Expert map</h2>
+          <div id="key">
+            <i class="v"></i>
+            VRAM　
+            <i class="b"></i>
+            RAM　
+            <span class="demo"><i class="y"></i> Routed</span>
+            <span hidden id="recent"><i class="y"></i> Recent demand</span>
+          </div>
+        </div>
+        <p><span class="demo">MoE routing · </span> 12 sampled layers × 48 experts</p>
+        <div id="cells"></div>
+        <div class="row">
+          <em class="demo">⇄</em>
+          <span id="copy"></span>
+          <span class="endpoint">RAM</span>
+          <div class="bar" id="move"><i></i></div>
+          <span class="endpoint">VRAM</span>
+          <b id="pct"></b>
+        </div>
+      </section>
+      <section id="hw" class="demo">
+        <h2>Hardware</h2>
+        <p>Device utilization and I/O</p>
+        <div class="device">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M1 5h22v14H1z M12 12a4 4 0 1 0-8 0a4 4 0 1 0 8 0 M20 12a3 3 0 1 0-6 0a3 3 0 1 0 6 0"
+            />
+          </svg>
+          <div>
+            <div class="row">
+              <span>
+                <b>GPU</b>
+                　RTX 4070 Ti
+              </span>
+              <b id="GPU"></b>
+            </div>
+            <div class="bar"><i id="GPUBar"></i></div>
+          </div>
+        </div>
+        <div class="device">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 4h16v16H4z M9 9h6v6H9z M8 1v3m8-3v3M8 20v3m8-3v3M1 8h3m-3 8h3M20 8h3m-3 8h3"
+            />
+          </svg>
+          <div>
+            <div class="row">
+              <span>
+                <b>CPU</b>
+                　i5-14600KF
+              </span>
+              <b id="CPU"></b>
+            </div>
+            <div class="bar"><i id="CPUBar"></i></div>
+          </div>
+        </div>
+        <div class="device">
+          <svg viewBox="0 0 24 24"><path d="M2 7h19l-5-5M22 17H3l5 5" /></svg>
+          <div>
+            <div class="row">
+              <span>
+                <b>PCIe</b>
+                　Host → Device
+              </span>
+              <b id="PCIe"></b>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside hidden id="tip"></aside>
+    <script type="module" src="web.mjs"></script>
+  </body>
+</html>

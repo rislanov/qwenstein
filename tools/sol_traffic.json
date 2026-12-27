@@ -1,0 +1,24 @@
+{
+  "weight_bytes_per_window": {
+    "embed": 2560,
+    "ple": 42106880,
+    "hc": 366411776,
+    "gdn": 1077680640,
+    "qsa": 315914240,
+    "router": 217907200,
+    "head": 540344320
+  },
+  "state_bytes_per_token": {
+    "ple": 294912,
+    "gdn": 125829120,
+    "merge": 5242880
+  },
+  "expert_bytes_per_layer_group": [1835008, 1900544, 2301952],
+  "reference": {
+    "source": "fixed_reference",
+    "gpu": "RTX 4070 Ti",
+    "cpu": "Core i5-14600KF",
+    "gpu_gb_s": 475.12767265738324,
+    "cpu_gb_s": 67.507
+  }
+}

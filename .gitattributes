@@ -1,0 +1,22 @@
+profiles/cpu-host.json text eol=crlf
+profiles/default.qprof -text
+tests/fixtures/qwen4-protocol/fixtures.json text eol=crlf
+tests/fixtures/fixture2100-ids.json -text whitespace=cr-at-eol
+scripts/*.sh text eol=lf
+
+# Stand evidence pins actual file bytes, including checkout line endings.
+inputs.lock.json text eol=lf
+tests/inventory/manifest.csv text eol=lf
+tests/selectors/cases.json text eol=lf
+tests/**/*.py text eol=lf
+tests/live/*.mjs text eol=lf
+tests/regression/reference.json text eol=lf
+
+tests/fixtures/fixture_4k.json text eol=lf
+tests/fixtures/rope.json text eol=crlf
+tests/quality/kld/corpus.json -text whitespace=cr-at-eol
+tests/quality/kld/n0.json -text
+tests/quality/kld/ref_cpu/**/*.bin binary
+tests/quality/kld/thresholds.json -text
+tools/vram_hold.cu text eol=crlf
+tests/quality/kld/text/*.md text eol=lf

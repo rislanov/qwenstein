@@ -1,0 +1,49 @@
+{
+  "release": "13.1.0",
+  "platform": "windows-x86_64",
+  "components": {
+    "cuda_nvcc": {
+      "version": "13.1.80",
+      "relative_path": "cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-13.1.80-archive.zip",
+      "size": 31248454,
+      "sha256": "0ef13e6e18b1d86c3cc3077996f3b90bae257ecc9588d4c1150aff92ea96006a"
+    },
+    "cuda_crt": {
+      "version": "13.1.80",
+      "relative_path": "cuda_crt/windows-x86_64/cuda_crt-windows-x86_64-13.1.80-archive.zip",
+      "size": 138643,
+      "sha256": "2ec78bceeb343bad1e344ddcfbcd3ea9fb79dc6556657e98dd7fe62d8fddee86"
+    },
+    "cuda_cudart": {
+      "version": "13.1.80",
+      "relative_path": "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.1.80-archive.zip",
+      "size": 3035009,
+      "sha256": "e6f76dba2be1850a08168e90d868b12368aacb6c7d71871efb019f2d9648e877"
+    },
+    "cuda_cccl": {
+      "version": "13.1.78",
+      "relative_path": "cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-13.1.78-archive.zip",
+      "size": 3413885,
+      "sha256": "3ca35d067652a5cd53f32a77f5e61dacd0cad193572866d2f04e7d0ce567ed43"
+    },
+    "libnvvm": {
+      "version": "13.1.80",
+      "relative_path": "libnvvm/windows-x86_64/libnvvm-windows-x86_64-13.1.80-archive.zip",
+      "size": 53933325,
+      "sha256": "2deed6a25c8425269ff930a866587e6d8f5d16e01a91e7a6d3f2cc4ee4c26ebf"
+    },
+    "cuda_nvml_dev": {
+      "version": "13.1.68",
+      "relative_path": "cuda_nvml_dev/windows-x86_64/cuda_nvml_dev-windows-x86_64-13.1.68-archive.zip",
+      "size": 167256,
+      "sha256": "163de253f2921e7328b6d3584f7993f57348be176308e189548bb735a0610638"
+    },
+    "libcublas": {
+      "version": "13.2.0.9",
+      "relative_path": "libcublas/windows-x86_64/libcublas-windows-x86_64-13.2.0.9-archive.zip",
+      "size": 402679267,
+      "sha256": "ffefe0885c8d94d07eb544e5f9520d0c56c0726df5f16e8db9803d9628832f5d"
+    }
+  },
+  "tree_sha256": "ad7cdb582d0d885600cd2a99940064391fd48543ae2d1bd0c456162b80629dd2"
+}

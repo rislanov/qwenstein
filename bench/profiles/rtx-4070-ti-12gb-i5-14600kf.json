@@ -1,0 +1,21 @@
+{
+  "host": {
+    "gpu": "NVIDIA GeForce RTX 4070 Ti",
+    "vram_gb": 12,
+    "cpu": "Intel Core i5-14600KF",
+    "ram_gb": 64,
+    "memory": "DDR5",
+    "os": "Windows"
+  },
+  "model": {
+    "lock": "inputs.lock.json",
+    "shards": ["QWENSTEIN_SHARD_1", "QWENSTEIN_SHARD_2"],
+    "kv": "Q8_0"
+  },
+  "profiles": {
+    "Qwenstein": null,
+    "llama.cpp": null,
+    "Strata": null,
+    "RustingStrata": null
+  }
+}

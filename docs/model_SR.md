@@ -1,0 +1,29 @@
+# Ulazni podaci modela
+
+[English](model.md) · [Русский](model_RU.md) · [Srpski](model_SR.md)
+
+Koristite oba dela modela Qwen4-35B-A3B UD-Q4_K_M iz Unsloth revizije `252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c`. [Manifest](../inputs.lock.json) navodi imena, veličine, SHA-256 i izvore delova i referentnih podataka. Sam naziv modela ne garantuje kompatibilnost.
+
+## Načini preuzimanja
+
+Pokrenite [download-model.ps1](../scripts/download-model.ps1) iz raspakovanog ZIP direktorijuma ili korenskog direktorijuma repozitorijuma u PowerShell-u 7.4+. Skripta koristi `curl.exe` i podrazumevano čuva datoteke u `..\qwenstein-artifacts\252c8a4e`. Za drugi direktorijum, uključujući onaj sa već preuzetim datotekama, navedite `-ModelDir`.
+
+```powershell
+$modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'
+```
+
+Ponovite komandu da nastavite preuzimanje datoteke `.gguf.part`. Pre preimenovanja skripta proverava veličinu i SHA-256 svake datoteke. Postojeće GGUF datoteke proverava bez ponovnog preuzimanja. Ako provera ne uspe, premestite navedenu datoteku u drugi direktorijum i ponovite komandu. Posle uspešne provere koristite `$modelDir` u [komandi za pokretanje servera](../README_SR.md#brzi-početak). Pri ručnom preuzimanju sačuvajte izvorna imena.
+
+[Prvi deo · 23,7 GB](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf) · [Drugi deo · 11,5 GB](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf) · [Kontrolne sume SHA-256](../inputs.lock.json)
+
+## Preuzimanje i provera pomoću Pythona
+
+Server, ugrađeni test brzine i test okruženje koriste isti par GGUF datoteka. Komanda za Python 3.12 preuzima samo datoteke koje nedostaju i proverava obe SHA-256 vrednosti. Za proveru bez mreže izostavite `--fetch`. Python alat ne nastavlja prekinuto preuzimanje. Za svaku datoteku dozvoljena su najviše četiri sata.
+
+```powershell
+python -I -B bench/quick.py prepare --fetch --model-dir ..\qwenstein-artifacts\252c8a4e
+```
+
+Ako već imate model, prosledite njegov direktorijum kroz `--model-dir` i koristite iste putanje za server. Za registrovane testove premestite datoteke u navedeni direktorijum pre [obnavljanja referentnih podataka](restore_SR.md).
+
+[Plan::read](../src/model/plan.rs) proverava imena, tipove i dimenzije tenzora. Sačuvajte izvorni tokenizator, šablon razgovora i [profil rasporeda](../profiles/default.qprof) uz verziju programa. Promena tokenizatora može promeniti podudaranje prefiksa i heš vrednosti ID-jeva čak i za isti prikazani tekst.
