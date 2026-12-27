@@ -18,7 +18,8 @@ export function compactModel(name) {
   // Keep distinguishing model numbers visible in narrow panels.
   return name.replace(/^(?:NVIDIA (?:GeForce )?|(?:\d+th Gen )?Intel\(R\) )/, '')
     .replace(/\((?:R|TM)\)/g, '')
-    .replace(/ (?:\d+-Core Processor|CPU @ .*GHz|Generation)$/, '')
+    .replace(/ (?:with Radeon(?: .*)? Graphics|(?:CPU )?@ *[\d.]+ *GHz|\d+-Core Processor|Generation)$/i, '')
+    .replace(/^Xeon CPU +/, 'Xeon ')
     .replace(/ +/g, ' ').trim() || name
 }
 

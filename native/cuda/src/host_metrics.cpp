@@ -37,16 +37,14 @@ struct Pcie {
     nvmlFieldValue_t previous[2]{};
     bool fallback = false;
 
-    // Gen 1..5 upper bound, bytes per microsecond, before encoding overhead.
-    unsigned ceiling = 0;
-    bool checked = false;
+    pcie::LinkLimit link;
 
-    Traffic narrow(nvmlDevice_t gpu, const nvmlFieldValue_t* first) {
+    Traffic narrow(nvmlDevice_t gpu, const nvmlFieldValue_t* first, unsigned ceiling) {
         // A one-second delta can lose multiple wraps. Take a short, timed pair.
         nvmlFieldValue_t last[2]{};
         for (int i = 0; i < 2; ++i) last[i].fieldId = first[i].fieldId;
         Sleep(20);
-        if (nvmlDeviceGetFieldValues(gpu, 2, last) != NVML_SUCCESS) return {};
+        if (nvmlDeviceGetFieldValues(gpu, 2, last) != NVML_SUCCESS) return {{}, {}, true};
         auto rate = [&](int i) -> Reading {
             const auto& a = first[i];
             const auto& b = last[i];
@@ -54,17 +52,20 @@ struct Pcie {
                 return {};
             return pcie::narrow_rate(a.value.uiVal, b.value.uiVal, a.timestamp, b.timestamp, ceiling);
         };
-        return {rate(0), rate(1), false};
+        return {rate(0), rate(1), true};
     }
 
     Traffic sample(nvmlDevice_t gpu) {
-        if (!checked) {
-            unsigned gen = 0, lanes = 0;
-            if (nvmlDeviceGetMaxPcieLinkGeneration(gpu, &gen) == NVML_SUCCESS &&
-                nvmlDeviceGetMaxPcieLinkWidth(gpu, &lanes) == NVML_SUCCESS)
-                ceiling = pcie::limit(gen, lanes);
-            checked = true;
-        }
+        auto query = [&](bool generation) -> std::optional<unsigned> {
+            unsigned value = 0;
+            const auto status = generation ? nvmlDeviceGetMaxPcieLinkGeneration(gpu, &value)
+                                           : nvmlDeviceGetMaxPcieLinkWidth(gpu, &value);
+            if (status == NVML_ERROR_NOT_SUPPORTED) return 0;
+            if (status != NVML_SUCCESS || !value) return {};
+            return value;
+        };
+        if (!link.ready(query)) return {};
+        const auto ceiling = link.value;
         if (!fallback) {
             nvmlFieldValue_t fields[2]{};
             fields[0].fieldId = NVML_FI_DEV_PCIE_COUNT_RX_BYTES;
@@ -80,7 +81,7 @@ struct Pcie {
                     fields[1].nvmlReturn == NVML_SUCCESS &&
                     fields[0].valueType == NVML_VALUE_TYPE_UNSIGNED_INT &&
                     fields[1].valueType == NVML_VALUE_TYPE_UNSIGNED_INT)
-                    return narrow(gpu, fields);
+                    return narrow(gpu, fields, ceiling);
                 for (const auto& f : fields) {
                     if (f.nvmlReturn == NVML_ERROR_NOT_SUPPORTED ||
                         (f.nvmlReturn == NVML_SUCCESS && f.valueType != NVML_VALUE_TYPE_UNSIGNED_LONG_LONG)) {
@@ -97,12 +98,8 @@ struct Pcie {
                     const auto old = previous[i];
                     const auto& now = fields[i];
                     previous[i] = now;
-                    const auto us = now.timestamp - old.timestamp;
-                    if (!old.timestamp || us <= 0 || us > 3000000 || now.value.ullVal < old.value.ullVal)
-                        return {};
-                    const double bytes = (now.value.ullVal - old.value.ullVal) * 1e6 / us;
-                    if (bytes > 9e15) return {};
-                    return static_cast<uint64_t>(bytes);
+                    return pcie::wide_rate(old.value.ullVal, now.value.ullVal,
+                                           old.timestamp, now.timestamp, ceiling);
                 };
                 return {rate(0), rate(1), false};
             }

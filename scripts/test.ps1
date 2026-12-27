@@ -32,6 +32,7 @@ if ($Level -eq 0) {
         $env:QWENSTEIN_ENGINE_LIB_DIR = "$build/bin"
         $env:PATH = "$build/bin;$env:PATH"
     } else {
+        & g++ -std=c++17 -fsyntax-only "$repo/tests/live/pcie_rates.cpp" > "$out/pcie-rates.log"
         $env:QWENSTEIN_GGML_LIB_DIR = "$build/lib"
         $env:LD_LIBRARY_PATH = "$build/lib:$env:LD_LIBRARY_PATH"
     }

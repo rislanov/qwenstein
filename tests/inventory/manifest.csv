@@ -79,6 +79,7 @@ tools/live/source.test.mjs,adaptive demand and residency are independent bits,0,
 tools/live/source.test.mjs,a completed short turn contributes one point to throughput history,0,local,pass,ordinary
 tools/live/source.test.mjs,"poll connects, clears on error and recovers with fixture responses only",0,local,pass,ordinary
 tools/live/source.test.mjs,"system readings preserve zero, directions and independent gaps",0,local,pass,ordinary
+tools/live/source.test.mjs,compact CPU labels keep Ryzen and Xeon model numbers at 76 columns,0,local,pass,ordinary
 tools/live/source.test.mjs,live device labels follow the current sample and clear on disconnect,0,local,pass,ordinary
 tools/live/source.test.mjs,"migration replay follows publication, coalesces bursts and clears on rollback",0,local,pass,ordinary
 tools/live/source.test.mjs,live transfers fit every compact view and never invent a percentage,0,local,pass,ordinary

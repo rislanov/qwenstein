@@ -11,6 +11,37 @@ constexpr unsigned limit(unsigned gen, unsigned lanes) {
     return gen <= 5 && lanes <= 32 ? per_lane[gen] * lanes : 0;
 }
 
+// An empty result means retry. A cached zero means the link limit is unavailable.
+struct LinkLimit {
+    unsigned value = 0;
+    bool checked = false;
+
+    template<class Query>
+    constexpr bool ready(Query query) {
+        if (checked) return true;
+        const auto gen = query(true);
+        if (!gen) return false;
+        if (*gen) {
+            const auto lanes = query(false);
+            if (!lanes) return false;
+            value = limit(*gen, *lanes);
+        }
+        checked = true;
+        return true;
+    }
+};
+
+constexpr std::optional<uint64_t> wide_rate(uint64_t before, uint64_t after,
+                                            int64_t start, int64_t end, unsigned ceiling) {
+    if (start <= 0 || end <= start || end - start > 3000000 || after < before) return {};
+    const auto us = uint64_t(end - start);
+    const auto bytes = after - before;
+    if (ceiling && bytes > us * ceiling) return {};
+    const double rate = bytes * 1e6 / us;
+    if (rate > 9e15) return {};
+    return static_cast<uint64_t>(rate);
+}
+
 constexpr std::optional<uint64_t> narrow_rate(uint32_t before, uint32_t after,
                                               int64_t start, int64_t end, unsigned ceiling) {
     if (!ceiling || start <= 0 || end <= start) return {};

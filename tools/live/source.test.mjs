@@ -98,13 +98,37 @@ test('system readings preserve zero, directions and independent gaps', () => {
   }
 })
 
+test('compact CPU labels keep Ryzen and Xeon model numbers at 76 columns', () => {
+  for (const [cpuModel, id] of [
+    ['AMD Ryzen 7 5700G with Radeon Graphics', '5700G'],
+    ['AMD Ryzen 5 5600G with Radeon Graphics', '5600G'],
+    ['Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz', 'E5-2680 v4'],
+    ['Intel Xeon E5-2680 v4 @ 2.40GHz', 'E5-2680 v4'],
+  ]) {
+    const host = { cpuModel, cpu: 100, gpu: 100, rx: 0, tx: 0, read: 0, write: 0, drive: null, short: true }
+    const s = normalize({ ...sample, host }, 0)
+    for (const mode of [1, 2, 3, 4]) {
+      const text = render({ live: true, mode, sample: s, history: [] }, 76, 24).replace(/\x1b\[[\d;]*m/g, '')
+      assert.ok(text.includes(id), text)
+      assert.match(text, /PCIe.*20 ms/)
+      assert.ok(text.split('\n').every(line => line.length <= 75))
+    }
+  }
+})
+
 test('live device labels follow the current sample and clear on disconnect', async t => {
   const { dashboard } = await import('../../tests/live/web.mjs')
   const { field, advance } = await dashboard(t, 1)
   const host = { cpu: 0, gpu: 78, rx: 0, tx: null, read: null, write: null, drive: null, short: false }
   const show = models => advance({ ...sample, host: { ...host, ...models } }, true)
   const label = id => field(id + 'Label').textContent
+  const apu = 'AMD Ryzen 7 5700G with Radeon Graphics'
+  await show({ cpuModel: apu, short: true })
+  assert.equal(label('cpu'), 'CPU · AMD Ryzen 7 5700G')
+  assert.equal(field('cpuLabel').title, apu)
+  assert.match(label('link'), /20 ms/)
   await show({ cpuModel: 'Example CPU', gpuModel: 'Selected GPU' })
+  assert.equal(label('link'), 'PCIe')
   assert.equal(label('cpu'), 'CPU · Example CPU')
   assert.equal(label('gpu'), 'GPU · Selected GPU')
   assert.equal(field('gpuLive').textContent, '78')

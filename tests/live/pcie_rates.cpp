@@ -24,3 +24,39 @@ static_assert(!burst_rate(146237046, 2533559, gen4));
 static_assert(!burst_rate(38455273, 32292, gen4));
 static_assert(!burst_rate(1024, 40001, gen4));
 static_assert(burst_rate(1024, 30000, gen4) == 1048576);
+
+// Transient failures must leave the sampler uninitialized. After recovery no
+// more capability queries should run, and the physical limit must be active.
+constexpr bool recovers(bool fail_generation) {
+    LinkLimit link{};
+    unsigned calls = 0;
+    bool failed = false;
+    auto query = [&](bool generation) -> std::optional<unsigned> {
+        ++calls;
+        if (!failed && generation == fail_generation) {
+            failed = true;
+            return {};
+        }
+        return generation ? 4u : 16u;
+    };
+    if (link.ready(query) || link.value) return false;
+    if (!link.ready(query) || link.value != gen4) return false;
+    const auto count = calls;
+    return link.ready(query) && calls == count && !burst_rate(38455273, 32292, link.value);
+}
+static_assert(recovers(true));
+static_assert(recovers(false));
+
+constexpr bool unsupported_is_cached() {
+    LinkLimit link{};
+    unsigned calls = 0;
+    auto query = [&](bool) -> std::optional<unsigned> { ++calls; return 0; };
+    return link.ready(query) && link.ready(query) && link.value == 0 && calls == 1;
+}
+static_assert(unsupported_is_cached());
+
+static_assert(wide_rate(0, 32000000000ULL, 1, 1000001, gen4) == 32000000000ULL);
+static_assert(!wide_rate(0, 42000000000ULL, 1, 1000001, gen4));
+static_assert(wide_rate(1000, 2000, 1, 500001, 0) == 2000);
+static_assert(!wide_rate(1000, 999, 1, 500001, gen4));
+static_assert(!wide_rate(0, 1, 1, 1, gen4));
