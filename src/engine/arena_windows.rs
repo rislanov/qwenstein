@@ -27,6 +27,11 @@ struct FileId {
     id: [u8; 16],
 }
 
+// MS-FSCC reserves zero and all ones for unavailable or non-unique file IDs.
+fn usable_file_id<const N: usize>(id: [u8; N]) -> bool {
+    id != [0; N] && id != [u8::MAX; N]
+}
+
 #[repr(C)]
 #[derive(Default)]
 struct ByHandleFileInformation {
@@ -197,7 +202,7 @@ pub(super) fn file_identity(file: &File) -> io::Result<serde_json::Value> {
         return Err(io::Error::last_os_error());
     }
     if basic.changed <= 0
-        || info.id == [0; 16]
+        || !usable_file_id(info.id)
         || !fs.starts_with(&[78, 84, 70, 83, 0])
         || !matches!(path.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::VerbatimDisk(_)))
     {
@@ -275,7 +280,7 @@ fn legacy_id(file: &File) -> io::Result<(u32, u64)> {
         return Err(io::Error::last_os_error());
     }
     let index = (u64::from(info.index_high) << 32) | u64::from(info.index_low);
-    if index == 0 {
+    if !usable_file_id(index.to_le_bytes()) {
         return Err(io::Error::other("missing GGUF file index"));
     }
     Ok((info.volume, index))
@@ -287,7 +292,7 @@ fn same_promoted_file(
     lookup: impl Fn(&File) -> io::Result<FileId>,
 ) -> io::Result<bool> {
     let query = |f: &File| match lookup(f) {
-        Ok(id) => Ok((id.id != [0; 16]).then_some(id)),
+        Ok(id) => Ok(usable_file_id(id.id).then_some(id)),
         // Invalid function, unsupported class, invalid parameter or unimplemented API.
         Err(e) if matches!(e.raw_os_error(), Some(1 | 50 | 87 | 120)) => Ok(None),
         Err(e) => Err(e),
@@ -345,6 +350,10 @@ fn promote_with(
 
 #[test]
 fn promotion_without_file_id_info() {
+    assert!(!usable_file_id(0u64.to_le_bytes()));
+    assert!(!usable_file_id(u64::MAX.to_le_bytes()));
+    assert!(usable_file_id((u64::MAX - 1).to_le_bytes()));
+    assert!(usable_file_id((u128::MAX - 1).to_le_bytes()));
     let dir = std::env::temp_dir().join(format!("gguf-legacy-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let part = dir.join("test.part");
@@ -358,9 +367,16 @@ fn promotion_without_file_id_info() {
     let different = File::open(&other).unwrap();
     assert!(!same_promoted_file(&held, &different, unsupported).unwrap());
     assert!(!same_promoted_file(&held, &different, file_id).unwrap());
-    let zero = |_: &File| Ok(FileId::default());
-    assert!(same_promoted_file(&held, &held, zero).unwrap());
-    assert!(!same_promoted_file(&held, &different, zero).unwrap());
+    for byte in [0, u8::MAX] {
+        let unavailable = |_: &File| {
+            Ok(FileId {
+                volume: 1,
+                id: [byte; 16],
+            })
+        };
+        assert!(same_promoted_file(&held, &held, unavailable).unwrap());
+        assert!(!same_promoted_file(&held, &different, unavailable).unwrap());
+    }
     let named = File::options()
         .access_mode(0x80)
         .share_mode(7)

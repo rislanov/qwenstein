@@ -123,6 +123,8 @@ try {
             & $curl -q -fL -C - -o $path $shard.url
             if ($LASTEXITCODE -ne 0) { throw "Download failed. Run the command again to resume $path" }
             Assert-SafePart $path
+            $part.Refresh()
+            if ($part.Length -ne $shard.size) { Stop-InvalidShard 'Size' $path $false }
         }
     }
 

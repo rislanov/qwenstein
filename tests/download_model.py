@@ -14,6 +14,13 @@ class Loopback(BaseHTTPRequestHandler):
     def do_GET(self):
         start = int(self.headers.get("Range", "bytes=0-")[6:-1])
         calls.append((self.path, start))
+        if self.path == "/short":
+            # A valid HTTP response whose body is smaller than the pinned shard.
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ab")
+            return
         self.send_response(206 if start else 200)
         if start:
             self.send_header("Content-Range", f"bytes {start}-5/6")
@@ -59,10 +66,19 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
     files = [dict(purpose="GGUF weights", path="dir/" + name, size=6,
                   sha256=sha256(b"abcdef").hexdigest(), url=f"http://127.0.0.1:{http.server_port}/{name}")
              for name in "ab"]
-    (root / "inputs.lock.json").write_text(json.dumps(dict(files=files)))
+    lock = root / "inputs.lock.json"
     a, b = folder / "a", folder / "b"
     part = folder / "a.part"
     folder.mkdir()
+    short = dict(files[0], url=f"http://127.0.0.1:{http.server_port}/short")
+    lock.write_text(json.dumps(dict(files=[short, files[1]])))
+    error = check(launch(), False)
+    assert calls == [("/short", 0)], calls
+    assert b"Size mismatch" in error and b"checking" not in error, error
+    assert part.read_bytes() == b"ab" and not a.exists()
+    part.unlink()
+    calls.clear()
+    lock.write_text(json.dumps(dict(files=files)))
     for oversized in (part, folder / "b.part"):
         oversized.write_bytes(b"oversize")
         assert b"Size mismatch" in check(launch(), False) and not calls
