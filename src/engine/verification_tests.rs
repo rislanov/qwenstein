@@ -303,3 +303,50 @@ fn powershell_downloader() {
         String::from_utf8_lossy(&child.stderr)
     );
 }
+
+#[test]
+fn reject_lengths_before_hashing() {
+    if std::env::var_os("QW_SIZE_TEST").is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("QW_SIZE_TEST", "1")
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
+        assert!(child.stderr.is_empty(), "unexpected hash events: {child:?}");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("gguf-size-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let paths = [dir.join("a"), dir.join("b")];
+    let receipt = dir.join("verified.json");
+    let sha = format!("{:x}", Sha256::digest(b"abc"));
+    let pins = [(3, sha.as_str()); 2];
+    for i in 0..2 {
+        fs::write(&paths[i], b"x").unwrap();
+        fs::write(&paths[1 - i], b"abc").unwrap();
+        for native in [false, true] {
+            fs::write(&receipt, b"old").unwrap();
+            let error = if native {
+                download(&paths, pins, Some(&receipt)).unwrap_err()
+            } else {
+                let pair = paths.each_ref().map(|p| File::open(p).unwrap());
+                server(pair.each_ref(), pins, Some(&receipt)).unwrap_err()
+            };
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert!(error.to_string().contains(&format!("shard {}", i + 1)));
+            assert!(!receipt.exists());
+        }
+    }
+    fs::rename(&paths[1], dir.join("b.part")).unwrap();
+    fs::write(&receipt, b"old").unwrap();
+    assert!(download(&paths, pins, Some(&receipt)).is_err());
+    assert!(receipt.exists());
+    fs::write(&paths[0], b"x").unwrap();
+    assert!(download(&paths, pins, Some(&receipt)).is_err());
+    assert!(!receipt.exists());
+    fs::remove_dir_all(dir).unwrap();
+}

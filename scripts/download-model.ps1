@@ -67,7 +67,6 @@ function Test-Shard($Stream, $Shard, $Path, $Ordinal, $Final) {
     $active = $false
     $status = 'failed'
     try {
-        if ($Stream.Length -ne $total) { Stop-InvalidShard 'Size' $Path $Final }
         while (($read = $Stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
             $hash.AppendData($buffer, 0, $read)
             $bytes += $read
@@ -93,6 +92,23 @@ $transferLock = $null
 try {
     if (![IO.File]::Exists($files[0]) -or ![IO.File]::Exists($files[1])) {
         $transferLock = Open-TransferLock
+        # Avoid downloading a sibling when an existing file already rules out
+        # success. Check finals first so a bad part cannot hide a stale receipt.
+        for ($i = 0; $i -lt 2; $i++) {
+            if (![IO.File]::Exists($files[$i])) { continue }
+            $stream = [IO.File]::OpenRead($files[$i])
+            try {
+                if ($stream.Length -ne $shards[$i].size) { Stop-InvalidShard 'Size' $files[$i] $true }
+            } finally { $stream.Dispose() }
+        }
+        for ($i = 0; $i -lt 2; $i++) {
+            if ([IO.File]::Exists($files[$i])) { continue }
+            $part = [IO.FileInfo]::new("$($files[$i]).part")
+            Assert-SafePart $part.FullName
+            if ($part.Exists -and $part.Length -gt $shards[$i].size) {
+                Stop-InvalidShard 'Size' $part.FullName $false
+            }
+        }
     }
     $paths = $files.Clone()
     for ($i = 0; $i -lt 2; $i++) {
@@ -102,7 +118,6 @@ try {
         $shard = $shards[$i]
         Assert-SafePart $path
         $part = [IO.FileInfo]::new($path)
-        if ($part.Exists -and $part.Length -gt $shard.size) { Stop-InvalidShard 'Size' $path $false }
         if (!$part.Exists -or $part.Length -lt $shard.size) {
             $curl = Get-Command -Name curl -CommandType Application | Select-Object -First 1
             & $curl -q -fL -C - -o $path $shard.url
@@ -116,11 +131,24 @@ try {
         $code = $LASTEXITCODE
         if ($code -ne 0) { throw "GGUF verification failed ($code)." }
     } else {
-        $buffer = [byte[]]::new(4MB)
         $streams = [IO.FileStream[]]::new(2)
         try {
             for ($i = 0; $i -lt 2; $i++) {
                 $streams[$i] = [IO.File]::OpenRead($paths[$i])
+            }
+            # Check both lengths before reading either payload. Report a bad
+            # final first so its stale receipt is invalidated under the guard.
+            $lengths = @($streams[0].Length, $streams[1].Length)
+            $badPart = $null
+            for ($i = 0; $i -lt 2; $i++) {
+                if ($lengths[$i] -ne $shards[$i].size) {
+                    if ($paths[$i] -eq $files[$i]) { Stop-InvalidShard 'Size' $paths[$i] $true }
+                    $badPart = $paths[$i]
+                }
+            }
+            if ($badPart) { Stop-InvalidShard 'Size' $badPart $false }
+            $buffer = [byte[]]::new(4MB)
+            for ($i = 0; $i -lt 2; $i++) {
                 Test-Shard $streams[$i] $shards[$i] $paths[$i] ($i + 1) ($paths[$i] -eq $files[$i])
             }
             # Hold both read guards through hashing. Release each part only for its move.

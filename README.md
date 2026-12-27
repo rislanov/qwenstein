@@ -119,7 +119,7 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 The last argument sets the total token budget for the prompt and reply. Use `131072` for 128K or `262144` for 256K.
 
-After `CPU placement`, look for SHA-256 progress or a verification cache hit. The Windows ZIP can reuse the downloader result for unchanged files on local NTFS under the same account. Wait for `http://127.0.0.1:8080` before sending requests.
+The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account. Wait for `http://127.0.0.1:8080` before sending requests.
 
 ### 3. Send a prompt
 

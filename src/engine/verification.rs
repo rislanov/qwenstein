@@ -184,6 +184,31 @@ fn invalidate(path: Option<&Path>) -> io::Result<()> {
     Ok(())
 }
 
+fn check_lengths(
+    files: Files,
+    pins: Pins,
+    parts: [bool; 2],
+    path: Option<&Path>,
+) -> io::Result<()> {
+    // Check both guarded objects before starting either worker. A bad part
+    // must not mask a confirmed mismatch in the other, already final file.
+    let lengths = files.map(|file| file.metadata().map(|meta| meta.len()));
+    let mismatch = |&i: &usize| lengths[i].as_ref().is_ok_and(|&len| len != pins[i].0);
+    if let Some(i) = (0..2).filter(mismatch).min_by_key(|&i| parts[i]) {
+        let reason = format!("shard {}: pinned payload length mismatch", i + 1);
+        if !parts[i]
+            && let Err(error) = invalidate(path)
+        {
+            return Err(io::Error::other(format!("{reason}; {error}")));
+        }
+        return Err(io::Error::new(io::ErrorKind::InvalidData, reason));
+    }
+    for length in lengths {
+        length?;
+    }
+    Ok(())
+}
+
 fn check<'a>(
     files: Files<'a>,
     pins: Pins<'a>,
@@ -202,14 +227,11 @@ fn check<'a>(
                 direct = direct_read_handle(files[i])?;
                 &direct
             };
-            let len = handle.metadata()?.len();
-            if len != pins[i].0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("shard {}: pinned payload length mismatch", i + 1),
-                ));
-            }
-            hash_chunks(len, |buf, offset| handle.seek_read(buf, offset), progress)
+            hash_chunks(
+                pins[i].0,
+                |buf, offset| handle.seek_read(buf, offset),
+                progress,
+            )
         },
         &|i, n, b, state| {
             if state == "invalid" && !parts[i] {
@@ -240,6 +262,7 @@ pub(super) fn verify(files: Files) -> io::Result<bool> {
 }
 
 fn server(files: Files, pins: Pins, path: Option<&Path>) -> io::Result<bool> {
+    check_lengths(files, pins, [false; 2], path)?;
     let before = record(files, pins);
     if let (Some(path), Some(receipt)) = (path, before.as_ref())
         && fs::read(path)
@@ -343,7 +366,9 @@ fn download_with(
     let files = pair.each_ref().map(|(f, _)| f);
     let parts = pair.each_ref().map(|(_, part)| *part);
     let before = record(files, pins);
-    let verified = check(files, pins, parts, cache).map_err(|error| {
+    let result =
+        check_lengths(files, pins, parts, cache).and_then(|()| check(files, pins, parts, cache));
+    let verified = result.map_err(|error| {
         let kind = error.kind();
         if kind == io::ErrorKind::InvalidData {
             io::Error::new(

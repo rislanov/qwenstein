@@ -97,7 +97,7 @@ def rust_pass(name, text):
 
 
 ARTIFACTS = dict(zip(RUST, ("lib-qwenstein", "bin-qwenstein", "test-bench", "test-trace")))
-WINDOWS = ("runtime::arena::verification::tests::",
+WINDOWS = ("runtime::arena::verification::tests::", "runtime::arena::windows::",
            "runtime::engine::generation::prompt_cache_ram::ram_cache_switch_restores_the_same_continuation_as_cold_prefill",
            "runtime::engine::generation::prompt_cache::cache_history_layout_matches_windows_runtime_without_a_context",
            "runtime::mmvq_tests::", "runtime::c1_replay::",

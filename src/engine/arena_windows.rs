@@ -29,6 +29,21 @@ struct FileId {
 
 #[repr(C)]
 #[derive(Default)]
+struct ByHandleFileInformation {
+    attributes: u32,
+    created: [u32; 2],
+    accessed: [u32; 2],
+    written: [u32; 2],
+    volume: u32,
+    size_high: u32,
+    size_low: u32,
+    links: u32,
+    index_high: u32,
+    index_low: u32,
+}
+
+#[repr(C)]
+#[derive(Default)]
 struct BasicInfo {
     created: i64,
     accessed: i64,
@@ -60,6 +75,7 @@ unsafe extern "system" {
     fn VirtualFree(address: *mut c_void, bytes: usize, flags: u32) -> i32;
     fn ReOpenFile(handle: *mut c_void, access: u32, share: u32, flags: u32) -> *mut c_void;
     fn GetFinalPathNameByHandleW(handle: *mut c_void, path: *mut u16, len: u32, flags: u32) -> u32;
+    fn GetFileInformationByHandle(handle: *mut c_void, info: *mut ByHandleFileInformation) -> i32;
     fn GetFileInformationByHandleEx(
         handle: *mut c_void,
         class: u32,
@@ -251,7 +267,47 @@ pub(super) fn open_part(path: &Path) -> io::Result<File> {
     Ok(guard)
 }
 
+// Compare both live handles after the rename. A FAT file index can change
+// during a rename and must never serve as a persistent cache identity.
+fn legacy_id(file: &File) -> io::Result<(u32, u64)> {
+    let mut info = ByHandleFileInformation::default();
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let index = (u64::from(info.index_high) << 32) | u64::from(info.index_low);
+    if index == 0 {
+        return Err(io::Error::other("missing GGUF file index"));
+    }
+    Ok((info.volume, index))
+}
+
+fn same_promoted_file(
+    file: &File,
+    named: &File,
+    lookup: impl Fn(&File) -> io::Result<FileId>,
+) -> io::Result<bool> {
+    let query = |f: &File| match lookup(f) {
+        Ok(id) => Ok((id.id != [0; 16]).then_some(id)),
+        // Invalid function, unsupported class, invalid parameter or unimplemented API.
+        Err(e) if matches!(e.raw_os_error(), Some(1 | 50 | 87 | 120)) => Ok(None),
+        Err(e) => Err(e),
+    };
+    match (query(file)?, query(named)?) {
+        (Some(a), Some(b)) => Ok(a == b),
+        (None, None) => Ok(legacy_id(file)? == legacy_id(named)?),
+        _ => Ok(false),
+    }
+}
+
 pub(super) fn promote(file: &File, destination: &Path) -> io::Result<()> {
+    promote_with(file, destination, file_id)
+}
+
+fn promote_with(
+    file: &File,
+    destination: &Path,
+    lookup: impl Fn(&File) -> io::Result<FileId>,
+) -> io::Result<()> {
     check_part(file)?;
     // FILE_RENAME_INFO on x64: flags=0 (no replacement), null root,
     // byte count at offset 16, followed by the absolute UTF-16 name.
@@ -281,8 +337,56 @@ pub(super) fn promote(file: &File, destination: &Path) -> io::Result<()> {
         .access_mode(0x80)
         .share_mode(7)
         .open(destination)?;
-    if file_id(file)? != file_id(&named)? {
+    if !same_promoted_file(file, &named, lookup)? {
         return Err(io::Error::other("GGUF destination changed"));
     }
     Ok(())
+}
+
+#[test]
+fn promotion_without_file_id_info() {
+    let dir = std::env::temp_dir().join(format!("gguf-legacy-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let part = dir.join("test.part");
+    let dest = dir.join("test");
+    let other = dir.join("other");
+    std::fs::write(&part, b"abc").unwrap();
+    std::fs::write(&other, b"abc").unwrap();
+    let held = open_part(&part).unwrap();
+    let unsupported = |_: &File| Err(io::Error::from_raw_os_error(87));
+    promote_with(&held, &dest, unsupported).unwrap();
+    let different = File::open(&other).unwrap();
+    assert!(!same_promoted_file(&held, &different, unsupported).unwrap());
+    assert!(!same_promoted_file(&held, &different, file_id).unwrap());
+    let zero = |_: &File| Ok(FileId::default());
+    assert!(same_promoted_file(&held, &held, zero).unwrap());
+    assert!(!same_promoted_file(&held, &different, zero).unwrap());
+    let named = File::options()
+        .access_mode(0x80)
+        .share_mode(7)
+        .open(&dest)
+        .unwrap();
+    let mixed = |f: &File| {
+        if std::ptr::eq(f, &held) {
+            unsupported(f)
+        } else {
+            Ok(FileId {
+                volume: 1,
+                id: [1; 16],
+            })
+        }
+    };
+    assert!(!same_promoted_file(&held, &named, mixed).unwrap());
+    drop(named);
+    let denied = |_: &File| Err(io::Error::from_raw_os_error(5));
+    assert_eq!(
+        same_promoted_file(&held, &different, denied)
+            .unwrap_err()
+            .raw_os_error(),
+        Some(5)
+    );
+    drop(different);
+    drop(held);
+    assert_eq!(std::fs::read(&dest).unwrap(), b"abc");
+    std::fs::remove_dir_all(dir).unwrap();
 }

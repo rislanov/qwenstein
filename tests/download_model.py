@@ -62,6 +62,11 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
     (root / "inputs.lock.json").write_text(json.dumps(dict(files=files)))
     a, b = folder / "a", folder / "b"
     part = folder / "a.part"
+    folder.mkdir()
+    for oversized in (part, folder / "b.part"):
+        oversized.write_bytes(b"oversize")
+        assert b"Size mismatch" in check(launch(), False) and not calls
+        oversized.unlink()
     check(launch(), False)
     assert part.read_bytes() == b"abcdef" and not a.exists()
     assert (folder / "b.part").read_bytes() == b"ab"
@@ -74,6 +79,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
     assert part.read_bytes() == b"stale"
     receipt = root / "qwenstein/verified.json"
     receipt.parent.mkdir()
+    for file in (b, a):
+        file.write_bytes(b"x")
+        receipt.write_bytes(b"old")
+        error = check(launch(True), False)
+        assert b"Size mismatch" in error and b"checking" not in error, error
+        assert not receipt.exists()
+        file.write_bytes(b"abcdef")
     for data in (b"broken", b"x"):
         a.write_bytes(data)
         receipt.write_bytes(b"old")
@@ -86,6 +98,11 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         part.write_bytes(data)
         check(launch(), False)
         assert not a.exists() and part.read_bytes() == data
+    b.write_bytes(b"x")
+    receipt.write_bytes(b"old")
+    error = check(launch(True), False)
+    assert b"Size mismatch" in error and b"checking" not in error and not receipt.exists()
+    b.write_bytes(b"abcdef")
     part.unlink()
     part.hardlink_to(b)
     check(launch(), False)
