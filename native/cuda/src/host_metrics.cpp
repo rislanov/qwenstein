@@ -9,6 +9,8 @@
 #include <intrin.h>
 #include <cstring>
 #include <cmath>
+#include <chrono>
+#include "pcie_rates.h"
 #include <cwchar>
 #include <cstdio>
 #include <cstdint>
@@ -35,7 +37,34 @@ struct Pcie {
     nvmlFieldValue_t previous[2]{};
     bool fallback = false;
 
+    // Gen 1..5 upper bound, bytes per microsecond, before encoding overhead.
+    unsigned ceiling = 0;
+    bool checked = false;
+
+    Traffic narrow(nvmlDevice_t gpu, const nvmlFieldValue_t* first) {
+        // A one-second delta can lose multiple wraps. Take a short, timed pair.
+        nvmlFieldValue_t last[2]{};
+        for (int i = 0; i < 2; ++i) last[i].fieldId = first[i].fieldId;
+        Sleep(20);
+        if (nvmlDeviceGetFieldValues(gpu, 2, last) != NVML_SUCCESS) return {};
+        auto rate = [&](int i) -> Reading {
+            const auto& a = first[i];
+            const auto& b = last[i];
+            if (b.nvmlReturn != NVML_SUCCESS || b.valueType != NVML_VALUE_TYPE_UNSIGNED_INT)
+                return {};
+            return pcie::narrow_rate(a.value.uiVal, b.value.uiVal, a.timestamp, b.timestamp, ceiling);
+        };
+        return {rate(0), rate(1), false};
+    }
+
     Traffic sample(nvmlDevice_t gpu) {
+        if (!checked) {
+            unsigned gen = 0, lanes = 0;
+            if (nvmlDeviceGetMaxPcieLinkGeneration(gpu, &gen) == NVML_SUCCESS &&
+                nvmlDeviceGetMaxPcieLinkWidth(gpu, &lanes) == NVML_SUCCESS)
+                ceiling = pcie::limit(gen, lanes);
+            checked = true;
+        }
         if (!fallback) {
             nvmlFieldValue_t fields[2]{};
             fields[0].fieldId = NVML_FI_DEV_PCIE_COUNT_RX_BYTES;
@@ -43,6 +72,15 @@ struct Pcie {
             const auto status = nvmlDeviceGetFieldValues(gpu, 2, fields);
             fallback = status == NVML_ERROR_NOT_SUPPORTED;
             if (status == NVML_SUCCESS) {
+                for (const auto& f : fields) {
+                    if (f.nvmlReturn != NVML_SUCCESS && f.nvmlReturn != NVML_ERROR_NOT_SUPPORTED)
+                        return {}; // A transient error must not switch modes permanently.
+                }
+                if (ceiling && fields[0].nvmlReturn == NVML_SUCCESS &&
+                    fields[1].nvmlReturn == NVML_SUCCESS &&
+                    fields[0].valueType == NVML_VALUE_TYPE_UNSIGNED_INT &&
+                    fields[1].valueType == NVML_VALUE_TYPE_UNSIGNED_INT)
+                    return narrow(gpu, fields);
                 for (const auto& f : fields) {
                     if (f.nvmlReturn == NVML_ERROR_NOT_SUPPORTED ||
                         (f.nvmlReturn == NVML_SUCCESS && f.valueType != NVML_VALUE_TYPE_UNSIGNED_LONG_LONG)) {
@@ -71,9 +109,12 @@ struct Pcie {
         }
         // Older drivers expose only a short window, not an interval average.
         auto burst = [&](nvmlPcieUtilCounter_t counter) -> Reading {
+            const auto start = std::chrono::steady_clock::now();
             unsigned kb = 0;
             if (nvmlDeviceGetPcieThroughput(gpu, counter, &kb) != NVML_SUCCESS) return {};
-            return uint64_t(kb) * 1024;
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            return pcie::burst_rate(kb, std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count(),
+                                    ceiling);
         };
         return {burst(NVML_PCIE_UTIL_RX_BYTES), burst(NVML_PCIE_UTIL_TX_BYTES), true};
     }
