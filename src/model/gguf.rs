@@ -27,7 +27,7 @@ const PINNED_HEADERS: [(u64, &str); 2] = [
 
 // Publisher file pins for opt-in modes that bind a trained adapter to this base.
 #[cfg(feature = "ggml-cpu")]
-const PINNED_PAYLOADS: [(u64, &str); 2] = [
+pub(crate) const PINNED_PAYLOADS: [(u64, &str); 2] = [
     (
         23_664_328_800,
         "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
@@ -245,46 +245,6 @@ impl MappedWeights<'_> {
     #[cfg(feature = "runtime")]
     pub(crate) fn weight_hashes(&self) -> [&'static str; 2] {
         PINNED_PAYLOADS.map(|(_, hash)| hash)
-    }
-
-    #[cfg(all(feature = "runtime", windows))]
-    pub(crate) fn verify_pinned_weights(
-        &self,
-        hash: impl Fn(usize) -> io::Result<String> + Sync,
-    ) -> io::Result<()> {
-        self.verify_pinned_sizes()?;
-        std::thread::scope(|scope| {
-            let second = scope.spawn(|| Self::check_pinned_sha(1, hash(1)?));
-            let first = hash(0).and_then(|sha| Self::check_pinned_sha(0, sha));
-            let second = second
-                .join()
-                .map_err(|_| io::Error::other("GGUF verification worker panicked"))?;
-            first.and(second)
-        })
-    }
-
-    #[cfg(all(feature = "runtime", windows))]
-    fn verify_pinned_sizes(&self) -> io::Result<()> {
-        for (index, (map, (length, _))) in self.maps.iter().zip(PINNED_PAYLOADS).enumerate() {
-            if map.len() as u64 != length {
-                return Err(invalid(format!(
-                    "shard {}: pinned payload length mismatch",
-                    index + 1
-                )));
-            }
-        }
-        Ok(())
-    }
-
-    #[cfg(all(feature = "runtime", windows))]
-    fn check_pinned_sha(index: usize, actual: String) -> io::Result<()> {
-        if actual != PINNED_PAYLOADS[index].1 {
-            return Err(invalid(format!(
-                "shard {}: pinned payload SHA-256 mismatch",
-                index + 1
-            )));
-        }
-        Ok(())
     }
 
     pub fn get(&self, name: &str) -> Option<(&Tensor, &[u8])> {
