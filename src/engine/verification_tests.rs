@@ -22,6 +22,7 @@ fn logical_bytes_and_output() {
         let mut result = Some(error);
         assert!(hash_chunks(10, |_, _| result.take().unwrap(), |_| panic!()).is_err());
     }
+    assert!(!past_change_tick(u64::MAX));
     let mut hit = Display::new(Vec::new(), true);
     hit.event(0, 30, 0, "hit");
     assert_eq!(hit.out, b"GGUF verification cache hit (0 bytes hashed)\n");

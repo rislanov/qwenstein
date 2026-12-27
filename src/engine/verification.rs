@@ -121,7 +121,7 @@ fn cache_path() -> Option<PathBuf> {
 
 fn record(files: Files, pins: Pins) -> Option<Value> {
     Some(json!({
-        "version":2,
+        "version":3,
         "shards":[file_identity(files[0]).ok()?,file_identity(files[1]).ok()?],
         "pinned_sha256":pins.map(|(_,sha)|sha),
     }))
@@ -132,9 +132,37 @@ struct Verified<'a> {
     pins: Pins<'a>,
 }
 
+fn past_change_tick(changed: u64) -> bool {
+    let start = Instant::now();
+    // A 50 ms margin also covers clocks with a 15.6 ms timer resolution.
+    while super::windows::file_time_now().saturating_sub(changed) < 500_000 {
+        if start.elapsed() >= Duration::from_millis(150) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
+}
+
 impl Verified<'_> {
     fn publish(&self, path: Option<&Path>) {
         if let (Some(path), Some(receipt)) = (path, record(self.files, self.pins)) {
+            // NTFS can assign identical ChangeTime values within one clock tick.
+            // Keep both guards until the last observed change is safely in the past.
+            // This normally matters only immediately after promoting a part.
+            let latest = receipt["shards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id["change_100ns"].as_u64().unwrap())
+                .max()
+                .unwrap();
+            if !past_change_tick(latest) {
+                eprintln!(
+                    "GGUF change time too recent or in the future; skipping verification cache"
+                );
+                return;
+            }
             if let Err(error) = write_receipt(path, &receipt) {
                 eprintln!("could not cache verified GGUF identity: {error}");
             }

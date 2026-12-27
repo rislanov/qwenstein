@@ -55,6 +55,7 @@ unsafe extern "system" {
         info: *const c_void,
         len: u32,
     ) -> i32;
+    fn GetSystemTimeAsFileTime(time: *mut u64);
     fn VirtualAlloc(address: *mut c_void, bytes: usize, flags: u32, access: u32) -> *mut c_void;
     fn VirtualFree(address: *mut c_void, bytes: usize, flags: u32) -> i32;
     fn ReOpenFile(handle: *mut c_void, access: u32, share: u32, flags: u32) -> *mut c_void;
@@ -136,6 +137,12 @@ fn file_id(file: &File) -> io::Result<FileId> {
         return Err(io::Error::last_os_error());
     }
     Ok(info)
+}
+
+pub(super) fn file_time_now() -> u64 {
+    let mut time = 0;
+    unsafe { GetSystemTimeAsFileTime(&mut time) };
+    time
 }
 
 pub(super) fn file_identity(file: &File) -> io::Result<serde_json::Value> {
