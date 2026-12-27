@@ -10,7 +10,12 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before editing. Write code, comments and
 - Preserve weight precision, routing, tokenizer behavior, tool calls and committed context.
 - Keep CUDA synchronization, rollback and validation intact. Respect [numerical tolerances](docs/numerics.md).
 - Agree on reference changes separately before updating hashes.
-- Keep models, private prompts, credentials, local paths and raw traces out of Git.
+
+## Privacy
+
+- Keep models, private prompts, credentials, raw logs and traces out of Git.
+- Use placeholders for personal information, local usernames, hostnames, machine IDs and local paths. Include only hardware details needed to reproduce results.
+- Before committing, review `git diff --cached` for private data.
 
 ## Workflow
 

@@ -27,7 +27,11 @@ Možete otvoriti PR i bez provera na hardveru. Navedite rezultate izvršenih pro
 - Zajedno ažurirajte englesku, rusku i srpsku verziju svakog izmenjenog README dokumenta ili vodiča. Ako vam treba pomoć oko prevoda, u PR-u navedite za koji jezik.
 - Sačuvajte preciznost težina, rutiranje, ponašanje tokenizatora, pozive alata i potvrđeni kontekst. Poštujte [numeričke tolerancije](docs/numerics_SR.md). Zasebno dogovorite izmene referentnih podataka pre ažuriranja heševa.
 - Potkrepite tvrdnje o brzini [merenjima](bench/README_SR.md) pre i posle izmene. Navedite hardver, verziju programa, model, kontekst, stanje keša, proveru odgovora, broj pokretanja i greške. Optimizacije moraju očuvati kvalitet i ponašanje modela.
-- Modele, privatne upite, pristupne podatke, lokalne putanje i izvorne tragove čuvajte van Gita. Zabeležite revizije izvora i licence u [THIRD_PARTY](THIRD_PARTY_SR.md).
+- Zabeležite revizije izvora i licence u [THIRD_PARTY](THIRD_PARTY_SR.md).
+
+## Privatnost
+
+Modele, privatne upite, pristupne podatke, neobrađene dnevnike i tragove izvršavanja čuvajte van Gita. Lične podatke, lokalna korisnička imena, nazive i identifikatore računara i lokalne putanje zamenite generičkim oznakama. Navedite samo podatke o hardveru potrebne za reprodukciju rezultata. Pre komita proverite da li izlaz komande `git diff --cached` sadrži poverljive podatke.
 
 ## Upotreba veštačke inteligencije
 
