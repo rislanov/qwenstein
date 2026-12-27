@@ -107,6 +107,6 @@ If startup or the first request fails, look for the full error in the server con
 | `CPU pool needs at least two available logical processors` | Allow at least two logical processors in the same primary group. Check the process affinity mask and CPU sets, then run `info` again. |
 | `pin CPU worker` / `pin graph host outside the worker set` | If affinity changed, restart the server. Rebuild the executable and backend DLL together. |
 | `open device arena: backend status 2` | Memory allocation failed. Close other GPU applications and rerun `info`. Aim for about 10 GiB free. If fixed allocation still fails, try the steps below. |
-| First start appears to stall | The server checks both model files without a progress bar. Wait for the listening address. If a hash fails, [check the files](model.md). |
+| First start appears to stall | The terminal shows bytes per shard on stderr. Redirected logs show only start and result lines or a cache hit. Wait for the listening address. If a hash fails, [check the files](model.md). |
 
 To size the GPU allocation from available memory, set `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` in the server shell and restart the server. If allocation still fails, try a smaller context and lower the client limit to match. Set the variable back to `fixed` before restarting to restore the default.

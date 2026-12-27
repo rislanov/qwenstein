@@ -36,6 +36,10 @@ impl<W: Write> Display<W> {
         }
     }
     fn event(&mut self, i: usize, total: u64, bytes: u64, state: &str) {
+        if state == "hit" {
+            let _ = writeln!(self.out, "GGUF verification cache hit (0 bytes hashed)");
+            return;
+        }
         self.counters[i] = (bytes, total);
         if state == "hashing" {
             if self.terminal && self.last.elapsed() >= Duration::from_millis(500) {
@@ -86,7 +90,11 @@ fn check_pair(
             i,
             total,
             bytes,
-            if result.is_ok() { "verified" } else { "failed" },
+            match &result {
+                Ok(_) => "verified",
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => "invalid",
+                Err(_) => "failed",
+            },
         );
         result
     };
@@ -101,50 +109,276 @@ fn check_pair(
     })
 }
 
-pub(super) fn verify(files: [&File; 2]) -> io::Result<bool> {
-    let path = std::env::var_os("LOCALAPPDATA")
+type Pins<'a> = [(u64, &'a str); 2];
+type Files<'a> = [&'a File; 2];
+
+fn cache_path() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .map(|p| p.join("qwenstein").join("verified.json"));
-    let receipt = (|| {
-        Some(json!({
-            "version":2,
-            "shards": [file_identity(files[0]).ok()?, file_identity(files[1]).ok()?],
-            "pinned_sha256": PINNED_PAYLOADS.map(|(_,sha)|sha),
-        }))
-    })();
-    if let (Some(path), Some(receipt)) = (&path, &receipt)
+        .map(|p| p.join("qwenstein").join("verified.json"))
+}
+
+fn record(files: Files, pins: Pins) -> Option<Value> {
+    Some(json!({
+        "version":2,
+        "shards":[file_identity(files[0]).ok()?,file_identity(files[1]).ok()?],
+        "pinned_sha256":pins.map(|(_,sha)|sha),
+    }))
+}
+
+struct Verified<'a> {
+    files: Files<'a>,
+    pins: Pins<'a>,
+}
+
+impl Verified<'_> {
+    fn publish(&self, path: Option<&Path>) {
+        if let (Some(path), Some(receipt)) = (path, record(self.files, self.pins)) {
+            if let Err(error) = write_receipt(path, &receipt) {
+                eprintln!("could not cache verified GGUF identity: {error}");
+            }
+        } else {
+            eprintln!("GGUF verification cache unavailable; the next startup will hash both files");
+        }
+    }
+}
+
+fn invalidate(path: Option<&Path>) -> io::Result<()> {
+    if let Some(path) = path
+        && let Err(error) = fs::remove_file(path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(io::Error::other(format!(
+            "cannot remove verified.json: {error}; direct startup may still trust a stale record"
+        )));
+    }
+    Ok(())
+}
+
+fn check<'a>(
+    files: Files<'a>,
+    pins: Pins<'a>,
+    parts: [bool; 2],
+    path: Option<&Path>,
+) -> io::Result<Verified<'a>> {
+    let display = Mutex::new(Display::new(io::stderr(), io::stderr().is_terminal()));
+    let invalid = std::sync::atomic::AtomicBool::new(false);
+    let result = check_pair(
+        pins,
+        |i, progress| {
+            let direct;
+            let handle = if parts[i] {
+                files[i]
+            } else {
+                direct = direct_read_handle(files[i])?;
+                &direct
+            };
+            let len = handle.metadata()?.len();
+            if len != pins[i].0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("shard {}: pinned payload length mismatch", i + 1),
+                ));
+            }
+            hash_chunks(len, |buf, offset| handle.seek_read(buf, offset), progress)
+        },
+        &|i, n, b, state| {
+            if state == "invalid" && !parts[i] {
+                invalid.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            display.lock().unwrap().event(
+                i,
+                n,
+                b,
+                if state == "invalid" { "failed" } else { state },
+            )
+        },
+    );
+    if invalid.into_inner()
+        && let Err(error) = invalidate(path)
+    {
+        return Err(io::Error::other(format!(
+            "{}; {error}",
+            result.unwrap_err()
+        )));
+    }
+    result?;
+    Ok(Verified { files, pins })
+}
+
+pub(super) fn verify(files: Files) -> io::Result<bool> {
+    server(files, PINNED_PAYLOADS, cache_path().as_deref())
+}
+
+fn server(files: Files, pins: Pins, path: Option<&Path>) -> io::Result<bool> {
+    let before = record(files, pins);
+    if let (Some(path), Some(receipt)) = (path, before.as_ref())
         && fs::read(path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .as_ref()
             == Some(receipt)
     {
-        eprintln!("GGUF verification cache hit (0 bytes hashed)");
+        Display::new(io::stderr(), false).event(0, pins[0].0 + pins[1].0, 0, "hit");
         return Ok(true);
     }
-    let display = Mutex::new(Display::new(io::stderr(), io::stderr().is_terminal()));
-    check_pair(
-        PINNED_PAYLOADS,
-        |i, progress| {
-            let handle = direct_read_handle(files[i])?;
-            let len = handle.metadata()?.len();
-            if len != PINNED_PAYLOADS[i].0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "pinned payload length mismatch",
-                ));
-            }
-            hash_chunks(len, |buf, offset| handle.seek_read(buf, offset), progress)
-        },
-        &|i, n, b, state| display.lock().unwrap().event(i, n, b, state),
-    )?;
-    if let (Some(path), Some(receipt)) = (&path, &receipt)
-        && let Err(error) = write_receipt(path, receipt)
-    {
-        eprintln!("could not cache verified GGUF identity: {error}");
-    }
+    let verified = check(files, pins, [false; 2], path)?;
+    verified.publish(path.filter(|_| before.is_some() && record(files, pins) == before));
     Ok(false)
+}
+
+const LOCK: &str = include_str!("../../inputs.lock.json");
+fn entries(lock: &Value) -> Vec<&Value> {
+    lock["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| v["purpose"] == "GGUF weights")
+        .collect()
+}
+fn names() -> [String; 2] {
+    let build: Value = serde_json::from_str(LOCK).expect("build lock");
+    let files = entries(&build);
+    std::array::from_fn(|i| {
+        files[i]["path"]
+            .as_str()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .to_owned()
+    })
+}
+fn check_contract(lock: &Value) -> io::Result<()> {
+    let files = entries(lock);
+    let names = names();
+    if files.len() != 2
+        || files.iter().enumerate().any(|(i, v)| {
+            v["path"]
+                .as_str()
+                .and_then(|p| p.rsplit(['/', '\\']).next())
+                != Some(&names[i])
+                || v["size"].as_u64() != Some(PINNED_PAYLOADS[i].0)
+                || v["sha256"] != PINNED_PAYLOADS[i].1
+        })
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "GGUF lock does not match this build",
+        ));
+    }
+    Ok(())
+}
+
+fn retry<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for attempt in 0..=4 {
+        match op() {
+            Err(e) if e.raw_os_error() == Some(32) => {
+                if attempt == 4 {
+                    return Err(io::Error::other(format!("GGUF file busy: {e}")));
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
+    }
+    unreachable!()
+}
+
+fn download(paths: &[PathBuf; 2], pins: Pins, cache: Option<&Path>) -> io::Result<()> {
+    download_with(paths, pins, cache, super::windows::promote)
+}
+
+fn download_with(
+    paths: &[PathBuf; 2],
+    pins: Pins,
+    cache: Option<&Path>,
+    promote: impl Fn(&File, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    use super::windows::open_part;
+    use std::os::windows::fs::OpenOptionsExt;
+    let open = |path: &Path| {
+        retry(
+            || match File::options().read(true).share_mode(1).open(path) {
+                Ok(file) => Ok((file, false)),
+                Err(e) if e.kind() == io::ErrorKind::NotFound && !path.is_symlink() => {
+                    let mut part = path.as_os_str().to_owned();
+                    part.push(".part");
+                    Ok((open_part(Path::new(&part))?, true))
+                }
+                Err(e) => Err(e),
+            },
+        )
+    };
+    let pair = [open(&paths[0])?, open(&paths[1])?];
+    let files = pair.each_ref().map(|(f, _)| f);
+    let parts = pair.each_ref().map(|(_, part)| *part);
+    let before = record(files, pins);
+    let verified = check(files, pins, parts, cache).map_err(|error| {
+        let kind = error.kind();
+        if kind == io::ErrorKind::InvalidData {
+            io::Error::new(
+                kind,
+                format!(
+                    "{error}. Move the failed file aside and retry. Shard 1: {}{}; shard 2: {}{}",
+                    paths[0].display(),
+                    if parts[0] { ".part" } else { "" },
+                    paths[1].display(),
+                    if parts[1] { ".part" } else { "" }
+                ),
+            )
+        } else {
+            error
+        }
+    })?;
+    if files[0].metadata()?.len() != pins[0].0
+        || files[1].metadata()?.len() != pins[1].0
+        || record(files, pins) != before
+    {
+        return Err(io::Error::other(
+            "GGUF identity changed during verification",
+        ));
+    }
+    for i in 0..2 {
+        if parts[i] {
+            retry(|| promote(files[i], &paths[i]))?;
+        }
+    }
+    verified.publish(cache.filter(|_| before.is_some()));
+    Ok(())
+}
+
+pub fn verify_model(args: &[std::ffi::OsString]) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let result = match args {
+        [flag, path] if flag == "--check-contract" => fs::read(path).and_then(|data| {
+            let lock = serde_json::from_slice(&data)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+            check_contract(&lock)
+        }),
+        [flag, dir, promote] if flag == "--model-dir" && promote == "--promote-parts" => download(
+            &names().map(|n| Path::new(dir).join(n)),
+            PINNED_PAYLOADS,
+            cache_path().as_deref(),
+        ),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected --check-contract <lock> or --model-dir <dir> --promote-parts",
+        )),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("verify-model: {e}");
+            ExitCode::from(match e.kind() {
+                io::ErrorKind::InvalidInput => 2,
+                io::ErrorKind::InvalidData => 3,
+                io::ErrorKind::AlreadyExists => 5,
+                _ => 4,
+            })
+        }
+    }
 }
 
 fn hash_chunks(

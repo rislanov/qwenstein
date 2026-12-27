@@ -14,6 +14,8 @@ $modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'
 
 Ponovite komandu da nastavite preuzimanje datoteke `.gguf.part`. Pre preimenovanja skripta proverava veličinu i SHA-256 svake datoteke. Postojeće GGUF datoteke proverava bez ponovnog preuzimanja. Ako provera ne uspe, premestite navedenu datoteku u drugi direktorijum i ponovite komandu. Posle uspešne provere koristite `$modelDir` u [komandi za pokretanje servera](../README_SR.md#brzi-početak). Pri ručnom preuzimanju sačuvajte izvorna imena.
 
+Ako već imate obe datoteke, postavite `$modelDir = 'D:\Models\Qwen4'` direktno i preskočite skriptu. Server proverava obe datoteke kada nema odgovarajućeg zapisa u kešu. Skripta ih uvek proverava. Windows ZIP paket deli rezultat sa serverom na lokalnom NTFS disku. Samostalna skripta, uključujući slučaj kada nedostaje biblioteka za pokretanje, ne upisuje zapis. Posle nadogradnje stari zapisi zahtevaju jednu potpunu proveru. Ograničite pristup kešu na pouzdane korisnike. Ako su datoteke zauzete, zatvorite programe koji ih menjaju i pokušajte ponovo. Ako brisanje starog zapisa ne uspe, ispravite dozvole i ponovite proveru pre pokretanja servera.
+
 [Prvi deo · 23,7 GB](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf) · [Drugi deo · 11,5 GB](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf) · [Kontrolne sume SHA-256](../inputs.lock.json)
 
 ## Preuzimanje i provera pomoću Pythona

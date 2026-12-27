@@ -4,15 +4,61 @@ param([string]$ModelDir)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$lock = Get-Content -LiteralPath (Join-Path $root 'inputs.lock.json') -Raw | ConvertFrom-Json
-$shards = @($lock.files | Where-Object purpose -eq 'GGUF weights' | Sort-Object path)
+$lockPath = Join-Path $root 'inputs.lock.json'
+$lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
+$shards = @($lock.files | Where-Object purpose -eq 'GGUF weights')
 if ($shards.Count -ne 2) { throw 'Expected two GGUF shards in inputs.lock.json' }
+
+# Native exit codes are part of the package contract. Never retry rejected data.
+$PSNativeCommandUseErrorActionPreference = $false
+$verifier = Join-Path $root 'qwenstein.exe'
+$native = [IO.File]::Exists($verifier)
+if ($native) {
+    & $verifier verify-model --check-contract $lockPath
+    $code = $LASTEXITCODE
+    if ($code -in -1073741515, -1073741511) { # DLL or entry point missing
+        [Console]::Error.WriteLine("Verifier dependency unavailable ($code). Using standalone SHA-256.")
+        $native = $false
+    } elseif ($code -ne 0) {
+        throw "GGUF contract check failed ($code). Use a matching script, lock and executable."
+    }
+}
+
+function Stop-InvalidShard($Reason, $Path, $Final) {
+    $message = "$Reason mismatch. Move $Path aside and retry."
+    if ($Final -and $env:LOCALAPPDATA -and [IO.Path]::IsPathFullyQualified($env:LOCALAPPDATA)) {
+        $receipt = Join-Path $env:LOCALAPPDATA 'qwenstein/verified.json'
+        try { [IO.File]::Delete($receipt) }
+        catch [IO.DirectoryNotFoundException] {}
+        catch { throw "$message Cannot remove verified.json. Direct startup may still trust a stale record. $_" }
+    }
+    throw $message
+}
+
+function Open-TransferLock {
+    $path = Join-Path $directory '.qwenstein-download.lock'
+    for ($attempt = 0; ; $attempt++) {
+        try { return [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch [IO.IOException] {
+            if (($_.Exception.HResult -band 65535) -ne 32) { throw }
+            if ($attempt -ge 40) { throw 'Model directory busy. Retry after the other downloader finishes.' }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+}
+
+function Assert-SafePart($Path) {
+    $item = [IO.FileInfo]::new($Path)
+    if ($item.LinkTarget -or ($item.Exists -and ($item.LinkType -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)))) {
+        throw "Unsafe linked part. Move $Path aside and retry."
+    }
+}
 
 if (!$ModelDir) {
     $ModelDir = Join-Path (Split-Path -Parent $root) (Split-Path -Parent $shards[0].path)
 }
 $directory = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($ModelDir, $PWD.Path)).FullName
-function Test-Shard($Stream, $Shard, $Path, $Ordinal) {
+function Test-Shard($Stream, $Shard, $Path, $Ordinal, $Final) {
     $total = $Shard.size
     $bytes = 0L
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -21,7 +67,7 @@ function Test-Shard($Stream, $Shard, $Path, $Ordinal) {
     $active = $false
     $status = 'failed'
     try {
-        if ($Stream.Length -ne $total) { throw "Size mismatch. Move $Path aside and retry." }
+        if ($Stream.Length -ne $total) { Stop-InvalidShard 'Size' $Path $Final }
         while (($read = $Stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
             $hash.AppendData($buffer, 0, $read)
             $bytes += $read
@@ -32,7 +78,7 @@ function Test-Shard($Stream, $Shard, $Path, $Ordinal) {
             }
         }
         if ($bytes -ne $total -or [Convert]::ToHexString($hash.GetHashAndReset()) -ne $Shard.sha256) {
-            throw "SHA-256 mismatch. Move $Path aside and retry."
+            Stop-InvalidShard 'SHA-256' $Path $Final
         }
         $status = 'verified'
     } finally {
@@ -42,25 +88,54 @@ function Test-Shard($Stream, $Shard, $Path, $Ordinal) {
     }
 }
 
-$buffer = [byte[]]::new(4MB)
-$ordinal = 0
-foreach ($shard in $shards) {
-    $ordinal++
-    $file = Join-Path $directory (Split-Path -Leaf $shard.path)
-    $path = $file
-    if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-        $path = "$file.part"
-        if (!(Test-Path -LiteralPath $path) -or (Get-Item -LiteralPath $path).Length -lt $shard.size) {
+$files = @($shards | ForEach-Object { Join-Path $directory (Split-Path -Leaf $_.path) })
+$transferLock = $null
+try {
+    if (![IO.File]::Exists($files[0]) -or ![IO.File]::Exists($files[1])) {
+        $transferLock = Open-TransferLock
+    }
+    $paths = $files.Clone()
+    for ($i = 0; $i -lt 2; $i++) {
+        if ([IO.File]::Exists($files[$i])) { continue }
+        if (!$transferLock) { throw 'A model file disappeared. Retry the download.' }
+        $path = $paths[$i] = "$($files[$i]).part"
+        $shard = $shards[$i]
+        Assert-SafePart $path
+        $part = [IO.FileInfo]::new($path)
+        if ($part.Exists -and $part.Length -gt $shard.size) { Stop-InvalidShard 'Size' $path $false }
+        if (!$part.Exists -or $part.Length -lt $shard.size) {
             $curl = Get-Command -Name curl -CommandType Application | Select-Object -First 1
             & $curl -q -fL -C - -o $path $shard.url
             if ($LASTEXITCODE -ne 0) { throw "Download failed. Run the command again to resume $path" }
+            Assert-SafePart $path
         }
     }
 
-    $stream = [IO.File]::OpenRead($path)
-    try { Test-Shard $stream $shard $path $ordinal } finally { $stream.Dispose() }
-    if ($path -ne $file) { [IO.File]::Move($path, $file) }
+    if ($native) {
+        & $verifier verify-model --model-dir $directory --promote-parts
+        $code = $LASTEXITCODE
+        if ($code -ne 0) { throw "GGUF verification failed ($code)." }
+    } else {
+        $buffer = [byte[]]::new(4MB)
+        $streams = [IO.FileStream[]]::new(2)
+        try {
+            for ($i = 0; $i -lt 2; $i++) {
+                $streams[$i] = [IO.File]::OpenRead($paths[$i])
+                Test-Shard $streams[$i] $shards[$i] $paths[$i] ($i + 1) ($paths[$i] -eq $files[$i])
+            }
+            # Hold both read guards through hashing. Release each part only for its move.
+            for ($i = 0; $i -lt 2; $i++) {
+                if ($paths[$i] -ne $files[$i]) {
+                    $streams[$i].Dispose()
+                    [IO.File]::Move($paths[$i], $files[$i])
+                }
+            }
+        } finally {
+            foreach ($stream in $streams) { if ($stream) { $stream.Dispose() } }
+        }
+    }
+} finally {
+    if ($transferLock) { $transferLock.Dispose() }
 }
 
-# Only return the directory after both shards pass verification.
 $directory

@@ -3,11 +3,11 @@ use std::{
     fs::File,
     io,
     os::windows::{
-        ffi::OsStringExt,
-        fs::MetadataExt,
+        ffi::{OsStrExt, OsStringExt},
+        fs::{MetadataExt, OpenOptionsExt},
         io::{AsRawHandle, FromRawHandle},
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
     ptr::{self, NonNull},
 };
 
@@ -21,7 +21,7 @@ const FILE_FLAG_NO_BUFFERING: u32 = 0x2000_0000;
 const FILE_ID_INFO: u32 = 18;
 
 #[repr(C)]
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 struct FileId {
     volume: u64,
     id: [u8; 16],
@@ -47,6 +47,12 @@ unsafe extern "system" {
         component: *mut u32,
         flags: *mut u32,
         filesystem: *mut u16,
+        len: u32,
+    ) -> i32;
+    fn SetFileInformationByHandle(
+        handle: *mut c_void,
+        class: u32,
+        info: *const c_void,
         len: u32,
     ) -> i32;
     fn VirtualAlloc(address: *mut c_void, bytes: usize, flags: u32, access: u32) -> *mut c_void;
@@ -115,7 +121,7 @@ pub(super) fn direct_read_handle(file: &File) -> io::Result<File> {
     Ok(unsafe { File::from_raw_handle(handle) })
 }
 
-pub(super) fn file_identity(file: &File) -> io::Result<serde_json::Value> {
+fn file_id(file: &File) -> io::Result<FileId> {
     let handle = file.as_raw_handle();
     let mut info = FileId::default();
     if unsafe {
@@ -129,6 +135,12 @@ pub(super) fn file_identity(file: &File) -> io::Result<serde_json::Value> {
     {
         return Err(io::Error::last_os_error());
     }
+    Ok(info)
+}
+
+pub(super) fn file_identity(file: &File) -> io::Result<serde_json::Value> {
+    let handle = file.as_raw_handle();
+    let info = file_id(file)?;
     let mut path = vec![0; 32768];
     let len = unsafe { GetFinalPathNameByHandleW(handle, path.as_mut_ptr(), path.len() as u32, 0) }
         as usize;
@@ -180,4 +192,88 @@ pub(super) fn file_identity(file: &File) -> io::Result<serde_json::Value> {
         "volume": info.volume,
         "file_id": info.id,
     }))
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct StandardInfo {
+    allocated: i64,
+    length: i64,
+    links: u32,
+    deleting: u8,
+    directory: u8,
+}
+
+fn check_part(file: &File) -> io::Result<()> {
+    let mut info = StandardInfo::default();
+    if unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            1,
+            ptr::from_mut(&mut info).cast(),
+            size_of::<StandardInfo>() as u32,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    if info.links != 1 || info.directory != 0 || file.metadata()?.file_attributes() & 0x400 != 0 {
+        return Err(io::Error::other("unsafe linked or reparse GGUF part"));
+    }
+    Ok(())
+}
+
+pub(super) fn open_part(path: &Path) -> io::Result<File> {
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const DELETE: u32 = 0x10000;
+    {
+        let writer = File::options()
+            .write(true)
+            .share_mode(0)
+            .custom_flags(OPEN_REPARSE_POINT)
+            .open(path)?;
+        check_part(&writer)?;
+        writer.sync_all()?;
+    }
+    let guard = File::options()
+        .access_mode(GENERIC_READ | DELETE)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(OPEN_REPARSE_POINT | FILE_FLAG_NO_BUFFERING)
+        .open(path)?;
+    check_part(&guard)?;
+    Ok(guard)
+}
+
+pub(super) fn promote(file: &File, destination: &Path) -> io::Result<()> {
+    check_part(file)?;
+    // FILE_RENAME_INFO on x64: flags=0 (no replacement), null root,
+    // byte count at offset 16, followed by the absolute UTF-16 name.
+    let name: Vec<u16> = std::path::absolute(destination)?
+        .as_os_str()
+        .encode_wide()
+        .collect();
+    let bytes = name.len() * 2;
+    let mut data = vec![0u64; (20 + bytes).div_ceil(8)];
+    let base = data.as_mut_ptr().cast::<u8>();
+    unsafe {
+        base.add(16).cast::<u32>().write(bytes as u32);
+        ptr::copy_nonoverlapping(name.as_ptr(), base.add(20).cast(), name.len());
+        if SetFileInformationByHandle(
+            file.as_raw_handle(),
+            3,
+            base.cast(),
+            (data.len() * 8) as u32,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    let named = File::options()
+        .access_mode(0x80)
+        .share_mode(7)
+        .open(destination)?;
+    if file_id(file)? != file_id(&named)? {
+        return Err(io::Error::other("GGUF destination changed"));
+    }
+    Ok(())
 }

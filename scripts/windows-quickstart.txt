@@ -27,6 +27,11 @@ EN  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model.md
 RU  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model_RU.md
 SR  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model_SR.md
 
+EN  Already have both files? Skip the script and set the folder directly.
+RU  Оба файла уже есть? Пропустите скрипт и задайте папку напрямую.
+SR  Već imate obe datoteke? Preskočite skriptu i zadajte direktorijum.
+# $modelDir = 'D:\Models\Qwen4'
+
 .\qwenstein.exe info
 $modelDir = .\scripts\download-model.ps1
 

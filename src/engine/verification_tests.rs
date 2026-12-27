@@ -56,7 +56,7 @@ fn digest_failure_joins_workers() {
     );
     assert!(result.is_err());
     let events = events.into_inner().unwrap();
-    assert!(events.contains(&(0, "failed")) && events.contains(&(1, "verified")));
+    assert!(events.contains(&(0, "invalid")) && events.contains(&(1, "verified")));
     assert!(!events.contains(&(0, "verified")));
 }
 
@@ -90,4 +90,167 @@ fn restored_mtime_does_not_restore_identity() {
     assert_ne!(before["file_id"], replaced["file_id"]);
     assert_eq!(before["mtime_100ns"], edited["mtime_100ns"]);
     assert_ne!(before, edited);
+}
+
+#[test]
+fn guarded_promotion() {
+    use super::super::windows::*;
+    let dir = std::env::temp_dir().join(format!("gguf проба {}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let part = dir.join("first.part");
+    let dest = dir.join("first");
+    fs::write(&part, b"abc").unwrap();
+    let held = open_part(&part).unwrap();
+    assert!(fs::write(&part, b"bad").is_err());
+    assert!(fs::remove_file(&part).is_err());
+    assert!(fs::rename(&part, &dest).is_err());
+    let digest = hash_chunks(3, |buf, at| held.seek_read(buf, at), |_| {}).unwrap();
+    assert_eq!(digest, format!("{:x}", Sha256::digest(b"abc")));
+    fs::write(&dest, b"occupied").unwrap();
+    assert_eq!(
+        promote(&held, &dest).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(&dest).unwrap(), b"occupied");
+    fs::remove_file(&dest).unwrap();
+    promote(&held, &dest).unwrap();
+    let identity = file_identity(&held).unwrap();
+    drop(held);
+    assert_eq!(
+        identity,
+        file_identity(&File::open(&dest).unwrap()).unwrap()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn locked_contract() {
+    let mut lock: Value = serde_json::from_str(LOCK).unwrap();
+    assert!(check_contract(&lock).is_ok());
+    for key in ["path", "size", "sha256", "purpose"] {
+        let mut bad = lock.clone();
+        bad["files"][0][key] = json!("bogus");
+        assert!(check_contract(&bad).is_err());
+    }
+    lock["files"].as_array_mut().unwrap().swap(0, 1);
+    assert!(check_contract(&lock).is_err());
+}
+
+#[test]
+fn handoff() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let sha = format!("{:x}", Sha256::digest(b"abc"));
+    let pins = [(3, sha.as_str()); 2];
+    let open = |p: &Path| File::options().read(true).share_mode(1).open(p).unwrap();
+    if let Some(dir) = std::env::var_os("QW_TEST_CHILD_DIR") {
+        let dir = PathBuf::from(dir);
+        let pair = [open(&dir.join("one")), open(&dir.join("two"))];
+        assert!(server(pair.each_ref(), pins, Some(&dir.join("verified.json"))).unwrap());
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("gguf тест {}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let paths = [dir.join("one"), dir.join("two")];
+    let receipt = dir.join("verified.json");
+    let run = || download(&paths, pins, Some(&receipt));
+    let serve = || {
+        let pair = paths.each_ref().map(|p| open(p));
+        server(pair.each_ref(), pins, Some(&receipt))
+    };
+    let part = dir.join("two.part");
+    fs::write(dir.join("one.part"), b"abc").unwrap();
+    fs::write(&part, b"bad").unwrap();
+    assert!(run().is_err());
+    assert!(!paths[0].exists() && !receipt.exists());
+    fs::write(&part, b"abc").unwrap();
+    let writer = File::options().write(true).open(&part).unwrap();
+    assert!(run().unwrap_err().to_string().contains("busy"));
+    drop(writer);
+    let conflict = download_with(&paths, pins, Some(&receipt), |file, dest| {
+        if dest == paths[1] {
+            fs::write(dest, b"occupied")?;
+        }
+        super::super::windows::promote(file, dest)
+    })
+    .unwrap_err();
+    assert_eq!(conflict.kind(), io::ErrorKind::AlreadyExists);
+    assert!(paths[0].exists() && part.exists() && !receipt.exists());
+    assert_eq!(fs::read(&paths[1]).unwrap(), b"occupied");
+    fs::remove_file(&paths[1]).unwrap();
+    for round in 0..2 {
+        if round == 1 {
+            fs::rename(&paths[0], dir.join("one.part")).unwrap();
+        }
+        run().unwrap();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("QW_TEST_CHILD_DIR", &dir)
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
+        fs::rename(&paths[1], &part).unwrap();
+    }
+    run().unwrap();
+    let stamp = paths[0].metadata().unwrap().modified().unwrap();
+    let copy = dir.join("copy");
+    fs::write(&copy, b"abc").unwrap();
+    File::options()
+        .write(true)
+        .open(&copy)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    fs::rename(&copy, &paths[0]).unwrap();
+    assert!(!serve().unwrap());
+    fs::write(&paths[0], b"bad").unwrap();
+    File::options()
+        .write(true)
+        .open(&paths[0])
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    assert!(serve().is_err());
+    fs::write(&paths[0], b"abc").unwrap();
+    fs::write(dir.join("verified-interrupted.tmp"), b"{").unwrap();
+    assert!(!serve().unwrap());
+    let valid: Value = serde_json::from_slice(&fs::read(&receipt).unwrap()).unwrap();
+    for key in ["version", "pinned_sha256", "shards"] {
+        let mut bad = valid.clone();
+        bad.as_object_mut().unwrap().remove(key);
+        fs::write(&receipt, bad.to_string()).unwrap();
+        assert!(!serve().unwrap());
+    }
+    fs::write(&receipt, b"{").unwrap();
+    assert!(!serve().unwrap());
+    assert!(serve().unwrap());
+    for bad in [b"bad".as_slice(), b"x"] {
+        fs::write(&paths[0], bad).unwrap();
+        let lock = open(&receipt);
+        assert!(run().unwrap_err().to_string().contains("stale"));
+        drop(lock);
+        assert!(run().is_err() && !receipt.exists());
+        assert!(serve().is_err());
+        fs::write(&paths[0], b"abc").unwrap();
+        assert!(!serve().unwrap());
+    }
+    fs::remove_file(&receipt).unwrap();
+    fs::create_dir(&receipt).unwrap();
+    run().unwrap();
+    assert!(!serve().unwrap());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn powershell_downloader() {
+    assert!(
+        std::process::Command::new("python")
+            .args(["-I", "-B", "tests/download_model.py"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .status()
+            .unwrap()
+            .success()
+    );
 }
