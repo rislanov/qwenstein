@@ -150,6 +150,23 @@ fn locked_contract() {
 
 #[test]
 fn handoff() {
+    // Real stderr writes bypass libtest capture. Keep diagnostics separate
+    // from the single result line consumed by the Level 0 inventory.
+    if std::env::var_os("QW_HANDOFF_TEST").is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("QW_HANDOFF_TEST", "1")
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
+        let stderr = String::from_utf8(child.stderr).unwrap();
+        assert!(stderr.contains("verified (3/3 bytes)") && stderr.contains("failed (3/3 bytes)"));
+        assert!(!stderr.contains(['\r', '\x1b']));
+        return;
+    }
     use std::os::windows::fs::OpenOptionsExt;
     let sha = format!("{:x}", Sha256::digest(b"abc"));
     let pins = [(3, sha.as_str()); 2];
@@ -274,12 +291,14 @@ fn handoff() {
 
 #[test]
 fn powershell_downloader() {
+    let child = std::process::Command::new("python")
+        .args(["-I", "-B", "tests/download_model.py"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap();
     assert!(
-        std::process::Command::new("python")
-            .args(["-I", "-B", "tests/download_model.py"])
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .status()
-            .unwrap()
-            .success()
+        child.status.success(),
+        "{}",
+        String::from_utf8_lossy(&child.stderr)
     );
 }
