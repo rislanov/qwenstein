@@ -154,6 +154,10 @@ fn run(args: &[OsString]) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(all(windows, feature = "runtime", not(feature = "ci-stubs")))]
+    if args.first().is_some_and(|arg| arg == "verify-model") {
+        return qwenstein::runtime::verify_model(&args[1..]);
+    }
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

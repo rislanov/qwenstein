@@ -1,6 +1,8 @@
 mod adapt;
 #[cfg_attr(feature = "ci-stubs", path = "arena_ci.rs")]
 mod arena;
+#[cfg(all(windows, not(feature = "ci-stubs")))]
+pub use arena::verify_model;
 #[path = "../dev/bench.rs"]
 pub mod bench;
 #[cfg(all(test, windows))]

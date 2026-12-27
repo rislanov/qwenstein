@@ -438,3 +438,13 @@ scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_package,0,loc
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_build_environment,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_cargo_stamp,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_zip_quickstart,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::logical_bytes_and_output,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::digest_failure_joins_workers,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::restored_mtime_does_not_restore_identity,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::guarded_promotion,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::locked_contract,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::handoff,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::powershell_downloader,0,local,pass,ordinary
+lib,gguf::payload_contract_matches_lock,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::reject_lengths_before_hashing,0,local,pass,ordinary
+lib,runtime::arena::windows::promotion_without_file_id_info,0,local,pass,ordinary

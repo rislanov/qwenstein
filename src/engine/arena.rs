@@ -8,19 +8,14 @@ use super::{
 };
 use crate::gguf::MappedWeights;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use std::{
-    fs::{self, File, OpenOptions},
-    io::{self, Write},
-    os::windows::fs::FileExt,
-    path::{Path, PathBuf},
-    ptr, thread,
-    time::{Instant, SystemTime, UNIX_EPOCH},
-};
+#[path = "verification.rs"]
+mod verification;
+use std::{fs::File, io, os::windows::fs::FileExt, ptr, thread, time::Instant};
+pub use verification::verify_model;
 
 #[path = "arena_windows.rs"]
 mod windows;
-use windows::{Region, direct_read_handle, file_identity};
+use windows::{Region, direct_read_handle};
 
 const ALIGN: usize = 4096;
 pub(super) const REGISTER_CHUNK: usize = 1 << 30;
@@ -64,7 +59,7 @@ impl ExpertArena {
     pub(super) fn read(weights: &MappedWeights<'_>, plan: &Plan<'_>) -> io::Result<Self> {
         let start = Instant::now();
         let files = weights.files();
-        let verification_hit = verify(weights, files)?;
+        let verification_hit = verification::verify(files)?;
         let verify_s = start.elapsed().as_secs_f64();
         let start = Instant::now();
         let mut bytes = 0;
@@ -224,76 +219,4 @@ fn read_workers(
         }
     }
     Ok(())
-}
-
-fn verify(weights: &MappedWeights<'_>, files: [&File; 2]) -> io::Result<bool> {
-    let path = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("LOCALAPPDATA is missing"))?
-        .join("qwenstein")
-        .join("verified.json");
-    let receipt = json!({
-        "shards": [file_identity(files[0])?, file_identity(files[1])?],
-        "pinned_sha256": weights.weight_hashes(),
-    });
-    if fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .as_ref()
-        == Some(&receipt)
-    {
-        return Ok(true);
-    }
-    weights.verify_pinned_weights(|index| direct_sha256(files[index]))?;
-    if let Err(error) = write_receipt(&path, &receipt) {
-        eprintln!("could not cache verified GGUF identity: {error}");
-    }
-    Ok(false)
-}
-
-fn direct_sha256(file: &File) -> io::Result<String> {
-    const HASH_CHUNK: usize = 4 << 20;
-    let len = file.metadata()?.len();
-    let handle = direct_read_handle(file)?;
-    let region = Region::plain(HASH_CHUNK)?;
-    let buffer = unsafe { std::slice::from_raw_parts_mut(region.as_ptr(), HASH_CHUNK) };
-    let mut hash = Sha256::new();
-    let mut offset = 0;
-    while offset < len {
-        let payload = (len - offset).min(HASH_CHUNK as u64) as usize;
-        let request = payload.next_multiple_of(ALIGN);
-        if handle.seek_read(&mut buffer[..request], offset)? < payload {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "short unbuffered SHA-256 read",
-            ));
-        }
-        hash.update(&buffer[..payload]);
-        offset += payload as u64;
-    }
-    Ok(format!("{:x}", hash.finalize()))
-}
-
-fn write_receipt(path: &Path, receipt: &Value) -> io::Result<()> {
-    fs::create_dir_all(path.parent().unwrap())?;
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_nanos();
-    let draft = path.with_file_name(format!("verified-{}-{nanos}.tmp", std::process::id()));
-    let result = (|| {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&draft)?;
-        serde_json::to_writer(&mut file, receipt)?;
-        file.write_all(b"\n")?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&draft, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(draft);
-    }
-    result
 }
