@@ -27,7 +27,11 @@ You can submit a PR without running hardware tests. Report the results of the ch
 - Update the English, Russian and Serbian versions of each affected README or guide together. Mention any translations you need help with in the PR.
 - Preserve weight precision, routing, tokenizer behavior, tool calls and committed context. Follow the [numerical tolerances](docs/numerics.md). Agree on reference changes separately before updating hashes.
 - Back performance claims with before-and-after [measurements](bench/README.md). Report hardware, build, model, context, cache state, output checks, run count and failures. Optimizations must preserve model quality and behavior.
-- Keep model files, private prompts, credentials, local paths and raw traces out of Git. Record upstream revisions and license notices in [THIRD_PARTY](THIRD_PARTY.md).
+- Record upstream revisions and license notices in [THIRD_PARTY](THIRD_PARTY.md).
+
+## Privacy
+
+Keep model files, private prompts, credentials, raw logs and traces out of Git. Replace personal information, local usernames, hostnames, machine IDs and local paths with placeholders. Include only hardware details needed to reproduce results. Before committing, review `git diff --cached` for private data.
 
 ## AI-assisted changes
 
