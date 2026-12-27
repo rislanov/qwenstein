@@ -38,7 +38,7 @@ if (mode === 'cli') {
       }
       res.setHeader('Cache-Control', 'no-store')
       try {
-        const raw = await receipt(endpoint)
+        const raw = await receipt(endpoint, req.headers['x-qwenstein-models'] === '1')
         normalize(raw, 0)
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(raw))
       } catch {

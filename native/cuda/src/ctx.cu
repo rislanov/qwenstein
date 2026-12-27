@@ -282,6 +282,7 @@ static int open_context(const qw_config* config, qw_ctx** out, const uint64_t* e
     auto* ctx = new (std::nothrow) qw_ctx{};
     if (!ctx) return QW_ENOMEM;
     ctx->config = *config;
+    ctx->cuda_ordinal = device;
     const int status = initialize(*ctx, expert_limit, geometry);
     if (status != QW_OK) {
         qw_close(ctx);
@@ -289,6 +290,14 @@ static int open_context(const qw_config* config, qw_ctx** out, const uint64_t* e
     }
     *out = ctx;
     return QW_OK;
+}
+
+// Use the ordinal selected at context creation, never the polling thread's device.
+int qw_device_pci_bus_id(const qw_ctx* ctx, char* id, int cap) {
+    if (!ctx || !id || cap < 16) return QW_EINVAL;
+    CUdevice device;
+    return cuDeviceGet(&device, ctx->cuda_ordinal) == CUDA_SUCCESS &&
+           cuDeviceGetPCIBusId(id, cap, device) == CUDA_SUCCESS ? QW_OK : QW_ECUDA;
 }
 
 int qw_open(const qw_config* config, qw_ctx** out) {

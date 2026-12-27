@@ -83,6 +83,7 @@ struct QvDev {
 
 struct qw_ctx {
     qw_config config;
+    int cuda_ordinal;
     qw_budget budget;
     uint8_t* arena;
     QvDev* dev;

@@ -1,5 +1,5 @@
 const live = document.body.dataset.source === 'live'
-const { rates, snapshot, poll, isThroughputSample } = await import(live ? './source.mjs' : './mock.mjs')
+const { rates, snapshot, poll, isThroughputSample, compactModel } = await import(live ? './source.mjs' : './mock.mjs')
 
 const byId = (id) => document.getElementById(id)
 const chart = byId('chart')
@@ -203,6 +203,12 @@ function plot(canvas, values, max, color, min = 0) {
 
 const count = (n) => n.toLocaleString('en-US')
 function drawSystem(host, recent) {
+  for (const [key, fallback] of [['cpu', 'host'], ['gpu', 'device']]) {
+    const label = byId(key + 'Label')
+    const model = host?.[key + 'Model']
+    label.textContent = key.toUpperCase() + ' · ' + (model ? compactModel(model) : fallback)
+    label.title = model || ''
+  }
   byId('system').hidden = !host
   if (!host) return
   for (const name of ['cpu', 'gpu', 'rx', 'tx', 'read', 'write']) {

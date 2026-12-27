@@ -352,6 +352,9 @@ article {
 
 #system article > b {
   padding-right: 38px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #system .pair {
   display: flex;

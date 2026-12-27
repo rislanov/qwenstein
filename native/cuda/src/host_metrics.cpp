@@ -1,11 +1,16 @@
-// One byte on stdin requests one line on stdout. No CUDA context or GPU work.
+// In Live mode, read the selected PCI address once and return the two model names.
+// Each subsequent byte requests one counters line. No CUDA context or GPU work.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <nvml.h>
+#include <intrin.h>
+#include <cstring>
 #include <cmath>
+#include <chrono>
+#include "pcie_rates.h"
 #include <cwchar>
 #include <cstdio>
 #include <cstdint>
@@ -32,7 +37,35 @@ struct Pcie {
     nvmlFieldValue_t previous[2]{};
     bool fallback = false;
 
+    pcie::LinkLimit link;
+
+    Traffic narrow(nvmlDevice_t gpu, const nvmlFieldValue_t* first, unsigned ceiling) {
+        // A one-second delta can lose multiple wraps. Take a short, timed pair.
+        nvmlFieldValue_t last[2]{};
+        for (int i = 0; i < 2; ++i) last[i].fieldId = first[i].fieldId;
+        Sleep(20);
+        if (nvmlDeviceGetFieldValues(gpu, 2, last) != NVML_SUCCESS) return {{}, {}, true};
+        auto rate = [&](int i) -> Reading {
+            const auto& a = first[i];
+            const auto& b = last[i];
+            if (b.nvmlReturn != NVML_SUCCESS || b.valueType != NVML_VALUE_TYPE_UNSIGNED_INT)
+                return {};
+            return pcie::narrow_rate(a.value.uiVal, b.value.uiVal, a.timestamp, b.timestamp, ceiling);
+        };
+        return {rate(0), rate(1), true};
+    }
+
     Traffic sample(nvmlDevice_t gpu) {
+        auto query = [&](bool generation) -> std::optional<unsigned> {
+            unsigned value = 0;
+            const auto status = generation ? nvmlDeviceGetMaxPcieLinkGeneration(gpu, &value)
+                                           : nvmlDeviceGetMaxPcieLinkWidth(gpu, &value);
+            if (status == NVML_ERROR_NOT_SUPPORTED) return 0;
+            if (status != NVML_SUCCESS || !value) return {};
+            return value;
+        };
+        if (!link.ready(query)) return {};
+        const auto ceiling = link.value;
         if (!fallback) {
             nvmlFieldValue_t fields[2]{};
             fields[0].fieldId = NVML_FI_DEV_PCIE_COUNT_RX_BYTES;
@@ -40,6 +73,15 @@ struct Pcie {
             const auto status = nvmlDeviceGetFieldValues(gpu, 2, fields);
             fallback = status == NVML_ERROR_NOT_SUPPORTED;
             if (status == NVML_SUCCESS) {
+                for (const auto& f : fields) {
+                    if (f.nvmlReturn != NVML_SUCCESS && f.nvmlReturn != NVML_ERROR_NOT_SUPPORTED)
+                        return {}; // A transient error must not switch modes permanently.
+                }
+                if (ceiling && fields[0].nvmlReturn == NVML_SUCCESS &&
+                    fields[1].nvmlReturn == NVML_SUCCESS &&
+                    fields[0].valueType == NVML_VALUE_TYPE_UNSIGNED_INT &&
+                    fields[1].valueType == NVML_VALUE_TYPE_UNSIGNED_INT)
+                    return narrow(gpu, fields, ceiling);
                 for (const auto& f : fields) {
                     if (f.nvmlReturn == NVML_ERROR_NOT_SUPPORTED ||
                         (f.nvmlReturn == NVML_SUCCESS && f.valueType != NVML_VALUE_TYPE_UNSIGNED_LONG_LONG)) {
@@ -56,25 +98,64 @@ struct Pcie {
                     const auto old = previous[i];
                     const auto& now = fields[i];
                     previous[i] = now;
-                    const auto us = now.timestamp - old.timestamp;
-                    if (!old.timestamp || us <= 0 || us > 3000000 || now.value.ullVal < old.value.ullVal)
-                        return {};
-                    const double bytes = (now.value.ullVal - old.value.ullVal) * 1e6 / us;
-                    if (bytes > 9e15) return {};
-                    return static_cast<uint64_t>(bytes);
+                    return pcie::wide_rate(old.value.ullVal, now.value.ullVal,
+                                           old.timestamp, now.timestamp, ceiling);
                 };
                 return {rate(0), rate(1), false};
             }
         }
         // Older drivers expose only a short window, not an interval average.
         auto burst = [&](nvmlPcieUtilCounter_t counter) -> Reading {
+            const auto start = std::chrono::steady_clock::now();
             unsigned kb = 0;
             if (nvmlDeviceGetPcieThroughput(gpu, counter, &kb) != NVML_SUCCESS) return {};
-            return uint64_t(kb) * 1024;
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            return pcie::burst_rate(kb, std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count(),
+                                    ceiling);
         };
         return {burst(NVML_PCIE_UTIL_RX_BYTES), burst(NVML_PCIE_UTIL_TX_BYTES), true};
     }
 };
+
+static void write_model(const char* model) {
+    // Keep the line protocol intact even for unusual firmware strings.
+    for (const char* p = model; *p; ++p) {
+        if (*p < ' ' || *p > '~') {
+            std::puts("");
+            return;
+        }
+    }
+    std::puts(model);
+}
+
+static nvmlDevice_t live_device(bool initialized) {
+    char bus[32]{};
+    nvmlDevice_t gpu{};
+    // Only the engine knows the CUDA device after visibility filtering and reordering.
+    if (std::fgets(bus, sizeof(bus), stdin) && initialized) {
+        bus[std::strcspn(bus, "\r\n")] = '\0';
+        if (*bus && nvmlDeviceGetHandleByPciBusId_v2(bus, &gpu) != NVML_SUCCESS)
+            gpu = nullptr;
+    }
+
+    char cpu[49]{};
+    int regs[4]{};
+    __cpuid(regs, int(0x80000000u));
+    if (static_cast<unsigned>(regs[0]) >= 0x80000004u) {
+        for (int i = 0; i < 3; ++i) {
+            __cpuid(regs, int(0x80000002u + i));
+            std::memcpy(cpu + 16 * i, regs, sizeof(regs));
+        }
+    }
+    char name[97]{};
+    if (gpu && nvmlDeviceGetName(gpu, name, sizeof(name) - 1) != NVML_SUCCESS)
+        name[0] = '\0';
+    std::puts("QW-LIVE-1");
+    write_model(cpu);
+    write_model(name);
+    std::fflush(stdout);
+    return gpu;
+}
 
 int main(int argc, char** argv) {
     SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
@@ -82,7 +163,7 @@ int main(int argc, char** argv) {
     PDH_HCOUNTER cpu{}, read{}, write{};
     if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS) {
         PdhAddEnglishCounterW(query, L"\\Processor(_Total)\\% Processor Time", 0, &cpu);
-        if (argc == 2 && argv[1][0] >= 'A' && argv[1][0] <= 'Z') {
+        if (argc >= 2 && argv[1][0] >= 'A' && argv[1][0] <= 'Z') {
             wchar_t path[96];
             swprintf(path, 96, L"\\LogicalDisk(%lc:)\\Disk Read Bytes/sec", wchar_t(argv[1][0]));
             PdhAddEnglishCounterW(query, path, 0, &read);
@@ -91,10 +172,8 @@ int main(int argc, char** argv) {
         }
     }
     const bool initialized = nvmlInit_v2() == NVML_SUCCESS;
-    nvmlDevice_t gpu{};
-    unsigned count = 0;
-    if (initialized && nvmlDeviceGetCount_v2(&count) == NVML_SUCCESS && count == 1 &&
-        nvmlDeviceGetHandleByIndex_v2(0, &gpu) != NVML_SUCCESS) gpu = nullptr;
+    const bool live = argc == 3 && std::strcmp(argv[2], "--live") == 0;
+    const nvmlDevice_t gpu = live ? live_device(initialized) : nullptr;
     Pcie pcie;
     ULONGLONG last = 0;
     while (std::getchar() != EOF) {

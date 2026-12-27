@@ -25,11 +25,14 @@ if ($Level -eq 0) {
     & python -I -B "$repo/tests/links/check_links.py" > "$out/links.log"
     $features = if ($IsWindows) { 'runtime' } else { 'ci-stubs' }
     if ($IsWindows) {
+        # Compile-time assertions exercise the same counter arithmetic used by the host helper.
+        & cl.exe /nologo /std:c++17 /EHsc /Zs "$repo/tests/live/pcie_rates.cpp" > "$out/pcie-rates.log"
         & python -I -B "$inventory/model.py" --build "$build/build.json" --sha $SourceSha --verify-bin "$build/bin"
         $env:QWENSTEIN_GGML_LIB_DIR = "$build/bin"
         $env:QWENSTEIN_ENGINE_LIB_DIR = "$build/bin"
         $env:PATH = "$build/bin;$env:PATH"
     } else {
+        & g++ -std=c++17 -fsyntax-only "$repo/tests/live/pcie_rates.cpp" > "$out/pcie-rates.log"
         $env:QWENSTEIN_GGML_LIB_DIR = "$build/lib"
         $env:LD_LIBRARY_PATH = "$build/lib:$env:LD_LIBRARY_PATH"
     }

@@ -414,6 +414,23 @@ impl<'a> Session<'a> {
         )
     }
 
+    #[cfg(windows)]
+    pub(super) fn pci_bus_id(&self) -> Option<String> {
+        let mut id = [0u8; 32];
+        let status = unsafe {
+            ffi::qw_device_pci_bus_id(
+                self.context.0.as_ptr(),
+                id.as_mut_ptr().cast(),
+                id.len() as i32,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        let id = std::ffi::CStr::from_bytes_until_nul(&id).ok()?;
+        Some(id.to_str().ok()?.to_owned())
+    }
+
     pub fn budget(&self) -> io::Result<Budget> {
         self.context.stats()
     }

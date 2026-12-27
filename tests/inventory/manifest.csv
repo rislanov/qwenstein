@@ -79,6 +79,8 @@ tools/live/source.test.mjs,adaptive demand and residency are independent bits,0,
 tools/live/source.test.mjs,a completed short turn contributes one point to throughput history,0,local,pass,ordinary
 tools/live/source.test.mjs,"poll connects, clears on error and recovers with fixture responses only",0,local,pass,ordinary
 tools/live/source.test.mjs,"system readings preserve zero, directions and independent gaps",0,local,pass,ordinary
+tools/live/source.test.mjs,compact CPU labels keep Ryzen and Xeon model numbers at 76 columns,0,local,pass,ordinary
+tools/live/source.test.mjs,live device labels follow the current sample and clear on disconnect,0,local,pass,ordinary
 tools/live/source.test.mjs,"migration replay follows publication, coalesces bursts and clears on rollback",0,local,pass,ordinary
 tools/live/source.test.mjs,live transfers fit every compact view and never invent a percentage,0,local,pass,ordinary
 tools/live/source.test.mjs,an off-map replay cannot assert residency after another swap,0,local,pass,ordinary
@@ -275,6 +277,7 @@ lib,runtime::placement::tests::modeled_loss_counts_only_removed_routes,0,local,p
 lib,runtime::placement::tests::reducing_budget_drops_the_tail_in_profile_order,0,local,pass,ordinary
 lib,runtime::soak::soak_memory_limits_private_growth_and_vram_loss,0,local,pass,ordinary
 lib,runtime::soak::soak_reads_private_commit_from_the_current_process,0,local,pass,ordinary
+lib,runtime::telemetry::host_metrics::selected_device_is_sent_once_and_stays_out_of_snapshots,0,local,pass,ordinary
 lib,runtime::telemetry::host_metrics::shared_snapshot_expires_and_preserves_independent_counter_gaps,0,local,pass,ordinary
 lib,runtime::telemetry::telemetry_tracks_observed_work_and_resets_failed_turns,0,local,pass,ordinary
 bin,server_accepts_automatic_and_static_modes,0,local,pass,ordinary
