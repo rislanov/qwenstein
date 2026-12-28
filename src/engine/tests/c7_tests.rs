@@ -1714,35 +1714,50 @@ fn default_budget_caps_arena_and_preserves_prefill_lease() {
 #[test]
 #[ignore = "requires an exclusive RTX device with at least 6656 MiB free after setup"]
 fn compact_prefill_admits_both_fixed_budgets() -> io::Result<()> {
-    for (policy, free) in [(Geometry::Compact, 6656), (Geometry::CompactFallback, 6144)] {
-        let context = Context::open_window(65_536, 8, false, true, None, false, policy)?;
+    for (capacity, policy, free, rows, lease, expected) in [
+        (65_536, Geometry::Compact, 6656, 4096, 1536, [206, 674, 240]),
+        (
+            65_536,
+            Geometry::CompactFallback,
+            6144,
+            4096,
+            1536,
+            [157, 526, 168],
+        ),
+        (
+            131_072,
+            Geometry::Compact,
+            6656,
+            4096,
+            1328,
+            [134, 461, 145],
+        ),
+        (
+            131_072,
+            Geometry::CompactFallback,
+            6144,
+            2048,
+            768,
+            [76, 301, 90],
+        ),
+    ] {
+        let context = Context::open_window(capacity, 8, false, true, None, false, policy)?;
         let receipt = context.1.as_ref().unwrap();
         assert_eq!(receipt.selected_free_bytes, free * MIB);
         let budget = context.stats()?;
         assert_eq!(budget.arena_bytes, (free - 700 - 384 - 160) * MIB);
         assert!(budget.vram_free_bytes >= 860 * MIB);
-        assert!(budget.expert_budget_bytes >= 1536 * MIB);
-        assert_eq!(
-            unsafe { ffi::qw_prefill_uses_jobs(context.0.as_ptr(), 4096) },
-            1
-        );
-        assert_eq!(
-            unsafe { ffi::qw_prefill_uses_jobs(context.0.as_ptr(), 8192) },
-            0
-        );
+        assert!(budget.expert_budget_bytes >= lease * MIB);
+        let admitted = |n| unsafe { ffi::qw_prefill_uses_jobs(context.0.as_ptr(), n) };
+        assert_eq!(admitted(1024), 1);
+        assert_eq!(admitted(rows), 1);
+        assert_eq!(admitted(rows + 1), 0);
         let mut placement = Placement::bundled_profile()?;
         placement.fit_expert_budget(budget.expert_budget_bytes)?;
         let pools = placement
             .reserve_from_fit(budget.expert_budget_bytes)?
             .counts;
-        assert_eq!(
-            pools,
-            if free == 6656 {
-                [206, 674, 240]
-            } else {
-                [157, 526, 168]
-            }
-        );
+        assert_eq!(pools, expected);
     }
     Ok(())
 }

@@ -962,7 +962,7 @@ fn full_ram_fixed() -> io::Result<()> {
         .bytes();
     let prefill_for_fill = |session: &mut Session<'_>, ids: &[u32]| -> io::Result<()> {
         session.with_prefill_routes(|session| {
-            for ids in ids.chunks(JOINED_PREFILL_CHUNK) {
+            for ids in ids.chunks(session.prefill_chunk_size()) {
                 session.prefill_chunk(ids, false, |_, _| Ok(()))?;
             }
             Ok(())

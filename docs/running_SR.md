@@ -71,9 +71,9 @@ Postavite promenljive pre pokretanja. Na primer, `$env:QWENSTEIN_ENGINE_CACHE_DI
 
 Sistem za izgradnju postavlja `QWENSTEIN_ENGINE_LIB_DIR` i `QWENSTEIN_GGML_LIB_DIR`.
 
-**Eksperimentalni profil za 8 GB u ovoj verziji izvornog koda.** Na karticama SM 8.6 i 8.9 ispod praga od 12 GB zamenite `131072` sa `65536` na serveru i klijentu. Ograničenje uključuje odgovor. Server odbija pokretanje ako je vrednost veća. Provera na fizičkim karticama sa 8 GB tek predstoji.
+**Eksperimentalni profil za 8 GB u ovoj verziji izvornog koda.** Na karticama SM 8.6 i 8.9 ispod praga od 12 GB podesite `131072` na serveru i klijentu. Ograničenje uključuje šablon razgovora, alate i odgovor. Server odbija pokretanje ako je vrednost veća. Provera na fizičkim karticama sa 8 GB tek predstoji.
 
-Posle pripreme radnih bafera CUDA server proverava da li je slobodno 6656 MiB, a zatim pokušava sa 6144 MiB. Ako je dostupno manje memorije, zatvorite druge programe koji koriste GPU. Komanda `info` meri memoriju pre dodele bafera. U zapisu `server policy` proverite `geometry.profile`, `geometry.level`, `prefill_chunk` (4096) i `slots_per_pool`.
+Posle pripreme radnih bafera CUDA server proverava da li je slobodno 6656 MiB, a zatim pokušava sa 6144 MiB. Ako je dostupno manje memorije, zatvorite druge programe koji koriste GPU. Komanda `info` meri memoriju pre dodele bafera. U zapisu `server policy` proverite `geometry.profile`, `geometry.level`, `prefill_chunk` i `slots_per_pool`. Pri 128K server obrađuje upit u blokovima od 4096 tokena sa osnovnim budžetom i 2048 sa manjim budžetom. Oba režima čuvaju ceo kontekst. Pri 64K oba koriste blokove od 4096 tokena.
 
 Za proveru na većoj kartici pre pokretanja postavite `$env:QWENSTEIN_ENGINE_GEOMETRY = '8gb'`. Vrednost `8gb-fallback` bira manji budžet, a `fixed-4k` zadržava standardni budžet uz blokove od 4096 tokena. Koristite poseban direktorijum keša za svako pokretanje. Za povratak na automatski izbor uklonite promenljivu i ponovo pokrenite server.
 

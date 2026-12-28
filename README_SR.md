@@ -27,7 +27,7 @@ Merenje na razvojnoj verziji sa 258 048 ulaznih tokena, procesorom Core i5-14600
 | RAM | Testirano samo sa 64 GB. Keš upita može da zauzme do 16 GiB RAM-a. |
 | Disk | 35,2 GB za model i dodatni prostor za izgradnju. Granica keša na disku je manja od dve vrednosti, 32 GiB ili 10% slobodnog prostora pri pokretanju. |
 
-**Testirate karticu sa 8 GB?** Izgradite ovu verziju iz izvornog koda. Eksperimentalni profil za RTX 30 i 40 predviđa kontekst od 64K. Zamenite `131072` sa `65536` u komandi za server i postavkama klijenta. [Uslovi testiranja](docs/running_SR.md#postavke-i-povratak)
+**Testirate karticu sa 8 GB?** Izgradite ovu verziju iz izvornog koda. Eksperimentalni profil za RTX 30 i 40 predviđa kontekst od 128K. Podesite `131072` na serveru i klijentu i ostavite mesta za odgovor. [Uslovi testiranja](docs/running_SR.md#postavke-i-povratak)
 
 Podrazumevani direktorijum keša je `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Promena ograničenja ili isključivanje keša](docs/running_SR.md#postavke-i-povratak)
 

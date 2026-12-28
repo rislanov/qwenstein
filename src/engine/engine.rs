@@ -77,9 +77,9 @@ impl Geometry {
             _ if fixed => Self::Fixed,
             _ => Self::Floating,
         };
-        if policy.compact() && capacity > 65_536 {
+        if policy.compact() && capacity > 131_072 {
             return Err(invalid(
-                "the experimental 8 GB profile allows at most 65536 tokens including output",
+                "the experimental 8 GB profile allows at most 131072 tokens including output",
             ));
         }
         Ok(policy)
@@ -622,8 +622,13 @@ mod tests {
         );
         assert!(select(true, Some("fixed-4k"), 65536).is_err());
         assert!(select(true, Some("floating"), 65536).is_err());
-        assert!(select(true, None, 65537).is_err());
-        assert!(select(false, Some("8gb"), 131072).is_err());
+        assert_eq!(select(true, None, 131_072).unwrap(), Geometry::Compact);
+        assert_eq!(
+            select(false, Some("8gb"), 131_072).unwrap(),
+            Geometry::Compact
+        );
+        assert!(select(true, None, 131_073).is_err());
+        assert!(select(false, Some("8gb-fallback"), 131_073).is_err());
         assert_eq!(
             Geometry::select(false, false, 524288, None).unwrap(),
             Geometry::Floating
@@ -633,24 +638,26 @@ mod tests {
 
     #[test]
     fn compact_geometry_preserves_prefill_and_adaptive_slots() -> io::Result<()> {
-        let capacity = 65_536;
-        let profile = Geometry::Compact;
-        assert_eq!(profile.prefill_chunk(capacity), 4096);
-        assert_eq!(Geometry::Fixed.prefill_chunk(capacity), 8192);
-        let mut receipt = profile.admission(capacity).unwrap();
-        assert_eq!(receipt.primary_free_bytes, 6656 * MIB);
-        assert_eq!(receipt.wddm_reserve_bytes, 384 * MIB);
-        for (level, free, expected) in [
-            ("primary", 6656, [206, 674, 240]),
-            ("fallback", 6144, [157, 526, 168]),
+        for (capacity, level, free, lease, expected) in [
+            (65_536, "primary", 6656, 1536, [206, 674, 240]),
+            (65_536, "fallback", 6144, 1536, [157, 526, 168]),
+            (131_072, "primary", 6656, 1328, [134, 461, 145]),
+            (131_072, "fallback", 6144, 768, [76, 301, 90]),
         ] {
+            // Prepare for the largest chunk before CUDA selects the final budget.
+            assert_eq!(Geometry::Compact.prefill_chunk(capacity), 4096);
+            assert_eq!(Geometry::Fixed.prefill_chunk(capacity), 8192);
+            let mut receipt = Geometry::Compact.admission(capacity).unwrap();
+            assert_eq!(receipt.primary_free_bytes, 6656 * MIB);
+            assert_eq!(receipt.wddm_reserve_bytes, 384 * MIB);
             receipt.actual_free_bytes = free * MIB;
             receipt.selected_free_bytes = free * MIB;
             assert_eq!(receipt.log()["level"], level);
             assert_eq!(receipt.log()["profile"], "8gb");
-            // Same fixed layout as the 128K control, minus 64K token rows.
-            let budget = 5_475_993_344 + 65_536 * 11_528 + free * MIB - PRIMARY_GEOMETRY_BYTES;
-            assert!((1536 * MIB..2688 * MIB).contains(&budget));
+            // Same fixed layout as the 128K control, minus unused token rows.
+            let budget = 5_475_993_344 + u64::from(131_072 - capacity) * 11_528 + free * MIB
+                - PRIMARY_GEOMETRY_BYTES;
+            assert!((lease * MIB..2688 * MIB).contains(&budget));
             let mut placement = Placement::bundled_profile()?;
             placement.fit_expert_budget(budget)?;
             assert_eq!(placement.reserve_from_fit(budget)?.counts, expected);

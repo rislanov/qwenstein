@@ -71,9 +71,9 @@ Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '.
 
 The build sets `QWENSTEIN_ENGINE_LIB_DIR` and `QWENSTEIN_GGML_LIB_DIR`.
 
-**Experimental 8 GB profile in this source revision.** On SM 8.6 and 8.9 cards below the 12 GB threshold, use `65536` instead of `131072` for both server and client. The limit includes output. The server rejects a higher configured limit at startup. Validation on physical 8 GB cards is pending.
+**Experimental 8 GB profile in this source revision.** On SM 8.6 and 8.9 cards below the 12 GB threshold, use `131072` for both server and client. This limit includes the chat template, tools and output. The server rejects a higher configured limit at startup. Validation on physical 8 GB cards is pending.
 
-After CUDA workspace setup the server checks for 6656 MiB free, then tries 6144 MiB. Below that floor, close other GPU applications. The `info` reading precedes workspace allocation. Check `geometry.profile`, `geometry.level`, `prefill_chunk` (4096) and `slots_per_pool` in `server policy`.
+After CUDA workspace setup the server checks for 6656 MiB free, then tries 6144 MiB. Below that floor, close other GPU applications. The `info` reading precedes workspace allocation. Check `geometry.profile`, `geometry.level`, `prefill_chunk` and `slots_per_pool` in `server policy`. At 128K, prefill uses 4096 tokens per chunk at the primary budget and 2048 at the lower budget. Both keep the full context. At 64K both use 4096.
 
 To test on a larger card, set `$env:QWENSTEIN_ENGINE_GEOMETRY = '8gb'` before launch. Use `8gb-fallback` to force the lower budget or `fixed-4k` for the standard budget with 4096-token chunks. Use a separate cache directory for each run. Remove the variable and restart to restore automatic selection.
 

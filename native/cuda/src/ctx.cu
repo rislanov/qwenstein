@@ -140,8 +140,8 @@ int allocate_arena(qw_ctx& ctx, size_t fixed, size_t available, size_t requested
             std::fprintf(stderr, "arena allocation of %zu MiB rejected, reducing expert cap by %zu MiB\n",
                          budget.arena_bytes / mib, reduce / mib);
         }
-        if (budget.expert_budget_bytes < reduce ||
-            (ctx.prefill_stream && budget.expert_budget_bytes - reduce < prefill_expert_lease_bytes))
+        const size_t lease = ctx.prefill_stream ? qw_prefill_lease(ctx.config, prefill_small_rows) : 0;
+        if (budget.expert_budget_bytes < reduce || budget.expert_budget_bytes - reduce < lease)
             return QW_ENOMEM;
         budget.expert_budget_bytes -= reduce;
     }
@@ -177,7 +177,7 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
     if (expert_limit) {
         requested_experts = std::min<uint64_t>(experts, *expert_limit);
         if (!(cfg.flags & QW_FLAG_DECODE_ONLY))
-            requested_experts = std::max(requested_experts, prefill_expert_lease_bytes);
+            requested_experts = std::max(requested_experts, qw_prefill_lease(cfg, prefill_small_rows));
     }
 
     if (cudaStreamCreateWithFlags(&ctx.compute, cudaStreamNonBlocking) != cudaSuccess ||
@@ -212,7 +212,7 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
         if (geometry) geometry->selected = sizing_free;
         // Prefill temporarily borrows the end of the expert pool. Check its
         // minimum here, but leave those bytes in the budget for decode.
-        const size_t lease = ctx.prefill_stream ? prefill_expert_lease_bytes : 0;
+        const size_t lease = ctx.prefill_stream ? qw_prefill_lease(cfg, prefill_small_rows) : 0;
         const size_t arena_minimum = first_forward_bytes + fixed + lease;
         if (sizing_free < cfg.vram_reserve || sizing_free - cfg.vram_reserve < arena_minimum) {
             if (geometry) {
@@ -239,6 +239,12 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
     }
     if (b.expert_budget_bytes < prefill_joined_lease_bytes || cfg.capacity < prefill_joined_rows) {
         cfg.prefill_chunk = std::min(cfg.prefill_chunk, uint32_t(prefill_attention_rows));
+    }
+
+    // A failed primary allocation may have selected the lower tier. The host
+    // workspace was prepared for 4096 rows and can serve either chunk size.
+    if (qw_shared_prefill_ring(cfg) && b.expert_budget_bytes < qw_prefill_lease(cfg, prefill_attention_rows)) {
+        cfg.prefill_chunk = prefill_small_rows;
     }
 
     uint8_t* cursor = ctx.arena + dense_region;
@@ -354,7 +360,7 @@ static int open_context(const qw_config* config, qw_ctx** out, const uint64_t* e
         return QW_EINVAL;
     }
     if (((config->flags & QW_FLAG_FORCE_FALLBACK) && !compact) ||
-        (compact && (!geometry || config->capacity > 65'536 ||
+        (compact && (!geometry || config->capacity > 131'072 ||
                      config->prefill_chunk != prefill_attention_rows))) return QW_EINVAL;
     auto* ctx = new (std::nothrow) qw_ctx{};
     if (!ctx) return QW_ENOMEM;

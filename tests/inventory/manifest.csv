@@ -244,6 +244,7 @@ lib,runtime::engine::c7_tests::window_invariance,3,"original GGUF shards, frozen
 lib,runtime::engine::c8_tests::graph_matches_eager,2,"original GGUF shards, the frozen fixture and exclusive RTX Ada device",pass,ignored
 lib,runtime::engine::c8_tests::graph_rebind_doorbells,2,original GGUF shards and exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::generation::fixed_server_geometry_covers_the_qualified_range,0,local,pass,ordinary
+lib,runtime::engine::generation::prefill_chunk_respects_admitted_rows,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache::prefix_cuts_require_a_full_segment,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache_disk::tests::cancelled_archive_write_leaves_only_the_lock,3,QWENSTEIN_ENGINE_CACHE_DIR inside the artifact directory,pass,ignored
 lib,runtime::engine::generation::prompt_cache_ram::full_ram_fixed,3,"the pinned 128K tape, 64 GiB host and exclusive Ada GPU",pass,ignored

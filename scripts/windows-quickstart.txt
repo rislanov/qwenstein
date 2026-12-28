@@ -99,12 +99,12 @@ https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a60
 
 4. Start the server / Запустите сервер / Pokrenite server
 
-EN  8 GB test only. Replace 131072 with 65536 below. The server needs
+EN  8 GB experimental. The 131072-token limit includes output. You need
     at least 6144 MiB free after CUDA workspace setup.
-RU  Для проверки на 8 ГБ замените 131072 на 65536 в команде ниже.
+RU  8 ГБ, экспериментально. В лимит 131072 токена входит ответ.
     После подготовки буферов CUDA нужно не менее 6144 МиБ свободной памяти.
-SR  Za test na 8 GB zamenite 131072 sa 65536 u komandi ispod. Posle
-    pripreme bafera CUDA potrebno je najmanje 6144 MiB slobodne memorije.
+SR  8 GB, eksperimentalno. Ograničenje od 131072 tokena uključuje odgovor.
+    Posle pripreme bafera CUDA potrebno je najmanje 6144 MiB slobodne memorije.
 
 EN  In the same window, run these commands only if step 3 succeeded.
 RU  Если шаг 3 прошёл без ошибок, выполните команды в том же окне.

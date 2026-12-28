@@ -27,7 +27,7 @@ Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we
 | RAM | Tested with 64 GB only. The prompt cache can use up to 16 GiB of RAM. |
 | Disk | 35.2 GB for the model, plus build space. The disk cache limit is the smaller of 32 GiB and 10% of free space at startup. |
 
-**Testing an 8 GB card?** Build this revision from source. The experimental profile for RTX 30 and 40 targets 64K. Replace `131072` with `65536` in both the server command and the client settings. [Test limits and instructions](docs/running.md#settings-and-rollback)
+**Testing an 8 GB card?** Build this revision from source. The experimental RTX 30 and 40 profile targets 128K. Use `131072` on both server and client, leaving room for output. [Test limits and instructions](docs/running.md#settings-and-rollback)
 
 The default cache directory is `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Change the limits or disable caching](docs/running.md#settings-and-rollback)
 

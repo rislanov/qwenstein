@@ -10,6 +10,20 @@ constexpr int prefill_attention_rows = 4096;
 constexpr int prefill_joined_rows = 2 * prefill_attention_rows;
 constexpr size_t prefill_joined_lease_bytes = 2688ULL * 1024 * 1024;
 
+constexpr int prefill_small_rows = prefill_attention_rows / 2;
+
+inline bool qw_shared_prefill_ring(const qw_config& cfg) {
+    return (cfg.flags & QW_FLAG_COMPACT) && cfg.capacity > 65'536;
+}
+
+// Use the ordinary chunk's lease even for short suffixes. Its start determines
+// the logical resident mask, independent of the scratch actually overwritten.
+inline size_t qw_prefill_lease(const qw_config& cfg, int chunk) {
+    if (chunk > prefill_attention_rows) return prefill_joined_lease_bytes;
+    if (!qw_shared_prefill_ring(cfg)) return prefill_expert_lease_bytes;
+    return (chunk <= prefill_small_rows ? 768ULL : 1328ULL) * 1024 * 1024;
+}
+
 inline uint8_t* qw_prefill_expert_workspace(qw_ctx& ctx) {
     if (ctx.budget.expert_budget_bytes < ctx.prefill_lease_bytes) return nullptr;
     const size_t offset = (ctx.budget.expert_budget_bytes - ctx.prefill_lease_bytes) & ~size_t{255};
