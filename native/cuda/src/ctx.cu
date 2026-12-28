@@ -19,6 +19,38 @@ constexpr size_t align(size_t bytes) { return (bytes + 255) & ~size_t{255}; }
 constexpr size_t dense_bytes = 2'560'365'056; // Original 760 dense GGUF tensors.
 constexpr size_t dense_region = 2'560'372'736; // Each tensor starts at a 256-byte boundary.
 
+#ifdef QW_ADA_ONLY
+constexpr bool include_ampere = false;
+constexpr auto required_cc = "8.9";
+#else
+constexpr bool include_ampere = true;
+constexpr auto required_cc = "8.6 or 8.9";
+#endif
+
+// CUDA can report less than the nominal capacity. Match the 12 GB stand's
+// reporting allowance, independently of the free-memory checks below.
+constexpr bool supported_device(int major, int minor, size_t total) {
+    return major == 8 && (minor == 9 || (include_ampere && minor == 6)) &&
+           total >= (12 * 1024 - 256) * mib;
+}
+
+static_assert(supported_device(8, 6, 12'288 * mib) == include_ampere);
+static_assert(supported_device(8, 9, 12'032 * mib));
+static_assert(supported_device(8, 9, 24'576 * mib));
+static_assert(!supported_device(8, 9, 12'032 * mib - 1));
+static_assert(!supported_device(8, 6, 8'192 * mib));
+static_assert(!supported_device(8, 0, 40'960 * mib));
+static_assert(!supported_device(8, 7, 16'384 * mib));
+static_assert(!supported_device(12, 0, 32'768 * mib));
+
+bool check_device(const cudaDeviceProp& props) {
+    if (supported_device(props.major, props.minor, props.totalGlobalMem)) return true;
+    std::fprintf(stderr, "Unsupported GPU: %s (compute capability %d.%d, %zu MiB VRAM). "
+                 "This build requires compute capability %s and at least 12 GB of VRAM.\n",
+                 props.name, props.major, props.minor, props.totalGlobalMem / mib, required_cc);
+    return false;
+}
+
 constexpr size_t geometry_free(size_t actual, size_t primary) {
     if (primary == 0) return actual;
     if (actual >= primary) return primary;
@@ -208,6 +240,20 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
     ctx.pool[0] = cursor;
     return ctx.prefill_stream ? qw_prefill_stream_layout(ctx) : QW_OK;
 }
+
+int prepare_device(int& device) {
+    const int primary = qw_prepare_primary(nullptr);
+    if (primary != QW_OK) return primary;
+    cudaDeviceProp props{};
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaGetDeviceProperties(&props, device) != cudaSuccess || !check_device(props)) return QW_ECUDA;
+    return QW_OK;
+}
+}
+
+int qw_check_device() {
+    int device;
+    return prepare_device(device);
 }
 
 int qw_info(qw_ctx*, char* json, size_t cap) {
@@ -232,6 +278,7 @@ int qw_info(qw_ctx*, char* json, size_t cap) {
         return QW_ECUDA;
     }
 
+    check_device(props); // Keep diagnostics available even when inference is unsupported.
     if (nvmlInit_v2() != NVML_SUCCESS) return QW_ECUDA;
     char driver[NVML_SYSTEM_DRIVER_VERSION_BUFFER_SIZE];
     nvmlDevice_t nvml_device;
@@ -272,13 +319,9 @@ static int open_context(const qw_config* config, qw_ctx** out, const uint64_t* e
         config->prefill_chunk > prefill_joined_rows || config->vram_reserve < QW_MIN_FREE_BYTES ||
         ((config->flags & QW_FLAG_WINDOW_ROLLBACK) && config->max_window == 1)) return QW_EINVAL;
 
-    const int primary = qw_prepare_primary(nullptr);
-    if (primary != QW_OK) return primary;
-    int device, major, minor;
-    if (cudaGetDevice(&device) != cudaSuccess ||
-        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess ||
-        cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) != cudaSuccess ||
-        major != 8 || minor != 9) return QW_ECUDA;
+    int device;
+    const int ready = prepare_device(device);
+    if (ready != QW_OK) return ready;
     auto* ctx = new (std::nothrow) qw_ctx{};
     if (!ctx) return QW_ENOMEM;
     ctx->config = *config;

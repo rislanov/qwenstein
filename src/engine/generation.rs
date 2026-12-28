@@ -1164,6 +1164,7 @@ impl<'a> Session<'a> {
         } else {
             placement.clone()
         };
+        status(unsafe { ffi::qw_check_device() }, "check CUDA device")?;
         let plan = Plan::read(weights)?;
         let experts = if placement.host_arena {
             let mut arena = ExpertArena::read(weights, &plan)?;

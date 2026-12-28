@@ -7,6 +7,10 @@ on:
         description: Bypass all caches
         type: boolean
         default: true
+      verify_images:
+        description: Check clean and cached CUDA images and compare ZIP size with Ada only (requires clean)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +31,7 @@ jobs:
         id: tools
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          if ('${{ inputs.verify_images }}' -eq 'true' -and '${{ inputs.clean }}' -ne 'true') { throw 'Image verification requires a clean build' }
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Wrong checkout' }
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $vc = "$vs\VC\Auxiliary\Build\vcvars64.bat"
@@ -100,6 +105,13 @@ jobs:
           Write-Host "Package seconds $($timer.Elapsed.TotalSeconds)"
           Get-ChildItem "$work/package"
           Get-PSDrive -PSProvider FileSystem
+      - name: Verify native images and compare ZIP sizes
+        if: inputs.verify_images
+        env:
+          VC: ${{ steps.tools.outputs.vc }}
+        run: |
+          & "$env:RUNNER_TEMP/msvc.ps1" $env:VC
+          ./scripts/verify-windows-images.ps1 -Work $env:RUNNER_TEMP
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ github.event.repository.private && !inputs.clean && steps.native.outputs.cache-hit != 'true' }}
         with:

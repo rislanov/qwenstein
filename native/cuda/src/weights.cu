@@ -131,8 +131,7 @@ int qw_slots_configure(qw_ctx* ctx, const int32_t slots[3]) {
 }
 
 int qw_register_expert_memory(void* host, size_t bytes) {
-    unsigned flags = 0;
-    if (qw_prepare_primary(&flags) != QW_OK) return -1;
+    if (qw_check_device() != QW_OK) return -1;
     return static_cast<int>(cudaHostRegister(host, bytes, cudaHostRegisterPortable | cudaHostRegisterMapped));
 }
 
