@@ -1,0 +1,3 @@
+﻿profile,pools,profile_sha,capacity,profile_slots,removed_slots,rc,status,failed,advisory,hits,top1,positions_sha,target,match
+1486,281/888/317,67c59c9ba6da4b9e971471987b9af221088b9542985f4472f15e637eb22138e0,4096,1486,0,1,FAIL,"[""top1""]","[""baseline.top1""]",5550,0.9324596774193549,bd4c59b3f3cdae01e791efe1e97aaf66112944d937e8f95cc8ca9e4f4c7a403a,clipquick,True
+1213,224/730/259,b274cb1ae1be3490b5b84c4bcda3fe67ea479a6d970627cfe4609c19754590c1,4096,1213,0,0,PASS,[],"[""baseline.top1""]",5561,0.9343077956989247,c744cfbb5d815a9e9ebb984ada736e1e9e5e18dfc8e4d9c3ed68335308047a2d,clifquick,True
