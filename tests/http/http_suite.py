@@ -321,6 +321,23 @@ def rejection_cases():
     }
 
 
+def check_browser_urls(log, port, deadline):
+    url = f"http://127.0.0.1:{port}/v1/models"
+    require(url in log.split(), "startup must print the full model list URL")
+    for path, expected in (("/", 404), ("/unknown", 404), ("/v1/models", 200)):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=remaining(deadline, 3))
+        try:
+            conn.request("GET", path)
+            with conn.getresponse() as response:
+                require(response.status == expected, f"GET {path}: HTTP {response.status}, expected {expected}")
+                raw = response.read(1 << 20)
+                if expected == 200:
+                    model, = parse(raw)["data"]
+                    require(model["id"] == OK["model"], "wrong model in browser listing")
+        finally:
+            conn.close()
+
+
 def continuity(client):
     for name,endpoint in (("responses",RESPONSES),("messages",MESSAGES),("count",COUNT)):
         client.request("disabled-"+name,endpoint,requests(OK)[MESSAGES if endpoint==COUNT else endpoint],404)
@@ -428,12 +445,15 @@ def main(argv=None, *, audit=False):
         server = runtime.server(folder,4096,ram="0" if enabled else "4G",strict=strict,static=True)
         with (nullcontext(None) if audit else server) as port:
             verify_loaded(files,read(folder/"loaded.json"),SERVER,mode)
-            policy = log_value((folder/"server.log").read_text(encoding="utf8"),"qwenstein server policy")
+            log = (folder/"server.log").read_text(encoding="utf8")
+            policy = log_value(log,"qwenstein server policy")
             verify_geometry(policy,4096,False,"slots_per_pool")
             require(policy["strict_k2"] is strict and policy["bare_boolean"]==("0" if strict else "1")
                     and policy["cache_disk_bytes"]==0 and policy["cache_ram_active"] is (not enabled),"policy drift")
             client = Session(folder,port,deadline)
             if not enabled:
+                if not audit:
+                    check_browser_urls(log, port, deadline)
                 body,resumed = continuity(client)
             else:
                 if strict:
