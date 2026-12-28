@@ -101,7 +101,9 @@ U istom prozoru PowerShell-a **izaberite jednu opciju** za dve datoteke Unsloth 
 $modelDir = 'D:\Models\Qwen4'
 ```
 
-**Treba da preuzmete model?** Pokrenite skriptu iz raspakovanog direktorijuma ili korena repozitorijuma. Ona preuzima 35,2 GB pomoću `curl.exe` i proverava obe SHA-256 vrednosti prema [spisku](inputs.lock.json). Ako se veza prekine, ponovite komandu za nastavak.
+**Koristite verziju iz trenutnog izvornog koda?** Pokrenite `& $exe download-model` iz korena repozitorijuma ili raspakovanog ZIP direktorijuma. Program preuzima datoteke koje nedostaju u `..\qwenstein-artifacts\252c8a4e` pomoću sistemskog `curl.exe` bez PowerShell skripte. Posle uspešnog završetka postavite `$modelDir` na ispisanu putanju. [Izbor direktorijuma i nastavak preuzimanja](docs/model_SR.md)
+
+**Preuzimanje uz ZIP 0.1.0 ili opcionu PowerShell skriptu.** Pokrenite skriptu iz raspakovanog direktorijuma ili korena repozitorijuma. Ona preuzima 35,2 GB pomoću `curl.exe` i proverava obe SHA-256 vrednosti prema [spisku](inputs.lock.json). Ako se veza prekine, ponovite komandu za nastavak.
 
 ```powershell
 $modelDir = .\scripts\download-model.ps1

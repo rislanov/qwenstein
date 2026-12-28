@@ -42,6 +42,8 @@ fn usage() -> io::Error {
     let syntax = format!(
         "{syntax}\n       qwenstein serve <shard-a> <shard-b> <port> <context> [--adapt 0] [--cpu-workers auto|N]\n       qwenstein info\n       qwenstein tokenize <shard-a> <shard-b> <text-file>\n       qwenstein ubench <pcie|sync|doorbell|ddr|mmvq|cpu_rows|all>\n       qwenstein ubench qsa --groups <2048|8192|32768|65536>\n       qwenstein ubench ddr --arena <shard-a> <shard-b>\n       qwenstein bench <shard-a> <shard-b> <fixture.json> [--cpu-workers auto|N] [--teacher-forced] [--profile] [--cpu-vnni] [--repeats N] [--profile-file P] [--adapt 0|1] [--synthetic-depth P --capacity C [--heldout-routes FILE] | --synthetic-prefill-at P [--synthetic-prefill-at P ...] --chunk 8192 --corpus FILE | --soak --corpus FILE --soak-dir DIR]\n       qwenstein capture-routes <shard-a> <shard-b> <corpus.json>\n       qwenstein kld <shard-a> <shard-b> --ref <dir> --corpus <file> --set quick|full --mode decode|prefill [--profile-file P] [--cpu-workers auto|N]"
     );
+    #[cfg(all(windows, feature = "runtime", not(feature = "ci-stubs")))]
+    let syntax = format!("{syntax}\n       qwenstein download-model [--model-dir DIR]");
     io::Error::new(io::ErrorKind::InvalidInput, syntax)
 }
 
@@ -121,6 +123,11 @@ fn server_accepts_automatic_and_static_modes() {
 
 fn run(args: &[OsString]) -> io::Result<()> {
     match args {
+        #[cfg(all(windows, feature = "runtime", not(feature = "ci-stubs")))]
+        [command, rest @ ..] if command == "download-model" => {
+            let dir = qwenstein::runtime::download_model(rest)?;
+            writeln!(io::stdout().lock(), "{}", dir.display())
+        }
         [command, first, second] if command == "inspect" => inspect(first, second),
         #[cfg(feature = "runtime")]
         [command] if command == "info" => qwenstein::runtime::print_info(),

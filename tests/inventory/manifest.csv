@@ -438,6 +438,9 @@ scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_package,0,loc
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_build_environment,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_cargo_stamp,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_zip_quickstart,0,local,pass,ordinary
+lib,transfer::tests::directory_and_options,0,local,pass,ordinary
+lib,transfer::tests::loopback_resume_and_limits,0,local,pass,ordinary
+lib,runtime::arena::verification::tests::native_downloader,0,local,pass,ordinary
 lib,runtime::arena::verification::tests::logical_bytes_and_output,0,local,pass,ordinary
 lib,runtime::arena::verification::tests::digest_failure_joins_workers,0,local,pass,ordinary
 lib,runtime::arena::verification::tests::restored_mtime_does_not_restore_identity,0,local,pass,ordinary

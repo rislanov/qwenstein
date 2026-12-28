@@ -101,7 +101,9 @@ In the same PowerShell window, **choose one** of the following options for the t
 $modelDir = 'D:\Models\Qwen4'
 ```
 
-**Need the model?** Run the downloader from the extracted folder or repository root. It uses `curl.exe` to download 35.2 GB and checks both SHA-256 hashes against [inputs.lock.json](inputs.lock.json). Run it again to resume.
+**Built from current sources?** Use `& $exe download-model` from the repository root or extracted ZIP folder to download missing files to `..\qwenstein-artifacts\252c8a4e`. The EXE uses Windows system `curl.exe` and needs no PowerShell script. Wait for a successful exit, then set `$modelDir` to the printed directory. [Custom paths and resume](docs/model.md)
+
+**Downloading with the 0.1.0 ZIP or the optional PowerShell script?** Run the downloader from the extracted folder or repository root. It uses `curl.exe` to download 35.2 GB and checks both SHA-256 hashes against [inputs.lock.json](inputs.lock.json). Run it again to resume.
 
 ```powershell
 $modelDir = .\scripts\download-model.ps1

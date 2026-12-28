@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 #[path = "verification.rs"]
 mod verification;
 use std::{fs::File, io, os::windows::fs::FileExt, ptr, thread, time::Instant};
-pub use verification::verify_model;
+pub use verification::{download_model, verify_model};
 
 #[path = "arena_windows.rs"]
 mod windows;

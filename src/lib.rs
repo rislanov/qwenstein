@@ -31,3 +31,7 @@ pub mod quant;
 #[cfg(feature = "runtime")]
 #[path = "engine/mod.rs"]
 pub mod runtime;
+
+#[cfg(any(test, all(windows, feature = "runtime", not(feature = "ci-stubs"))))]
+#[path = "model/transfer.rs"]
+mod transfer;

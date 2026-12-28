@@ -6,6 +6,20 @@ Koristite oba dela modela Qwen4-35B-A3B UD-Q4_K_M iz Unsloth revizije `252c8a4e6
 
 ## Načini preuzimanja
 
+### Windows verzije iz trenutnog izvornog koda
+
+U raspakovanom ZIP direktorijumu pokrenite sledeću komandu iz Windows komandne linije ili u PowerShell-u 5.1 ili novijem. Objavljeni ZIP 0.1.0 nema ovu komandu.
+
+```powershell
+.\qwenstein.exe download-model
+```
+
+Podrazumevani direktorijum je `..\qwenstein-artifacts\252c8a4e` u odnosu na radni direktorijum. Za drugu lokaciju umesto toga pokrenite `.\qwenstein.exe download-model --model-dir "D:\Models\Qwen 4"`. Izaberite svoj direktorijum sa pravom upisa. Prvo proverite putanju. Program preuzima datoteke koje nedostaju.
+
+Za HTTPS prenos program koristi sistemski `curl.exe` iz Windowsa. Ponovite istu komandu da nastavite preuzimanje datoteke `.part`. Pre preimenovanja program proverava veličinu i SHA-256 obe datoteke. Ne prepisuje postojeće datoteke. Ako se heš ne poklapa, premestite navedenu datoteku pre novog pokušaja. Ovo važi i za oštećenu datoteku `.part` pune veličine koju nastavak preuzimanja ne može da popravi. Nastavite samo ako je izlazni kod 0. Napredak se prikazuje na stderr. Postavite `$modelDir` na putanju ispisanu na stdout. Ako već imate obe datoteke, preskočite ovaj korak i prosledite ih direktno komandi `serve`.
+
+### PowerShell skripta
+
 Pokrenite [download-model.ps1](../scripts/download-model.ps1) iz raspakovanog ZIP direktorijuma ili korenskog direktorijuma repozitorijuma u PowerShell-u 7.4+. Skripta koristi `curl.exe` i podrazumevano čuva datoteke u `..\qwenstein-artifacts\252c8a4e`. Za drugi direktorijum, uključujući onaj sa već preuzetim datotekama, navedite `-ModelDir`.
 
 ```powershell
