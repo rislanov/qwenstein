@@ -20,3 +20,4 @@ tests/quality/kld/ref_cpu/**/*.bin binary
 tests/quality/kld/thresholds.json -text
 tools/vram_hold.cu text eol=crlf
 tests/quality/kld/text/*.md text eol=lf
+docs/experiments/issue-32/profiles/*.qprof binary
