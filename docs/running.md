@@ -58,7 +58,7 @@ Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '.
 | `--cpu-workers N` | `auto` | Set a positive upper limit on CPU workers for `serve`, `bench` or `kld`. For example, use `--cpu-workers 4`. Omit the flag or pass `auto` to restore automatic selection. |
 | `QWEN_ON_DEMAND` | Off | Set to `1` for experimental on-demand expert loading on eligible warm turns. Unset to roll back. |
 | `QWENSTEIN_LIVE_HARDWARE` | On with live telemetry | Set to `0` before launch to disable the shared Windows CPU, GPU, PCIe and disk sampler. [Measurement scope](../tools/live/README.md#windows-host-counters) |
-| `QWENSTEIN_ENGINE_GEOMETRY` | `fixed` on qualified capacities | Use `floating` to size the arena from live VRAM if fixed admission fails. Set `fixed` to restore fixed geometry. |
+| `QWENSTEIN_ENGINE_GEOMETRY` | `fixed` on qualified capacities | Use `floating` only on cards with 12 GB or more. See the test overrides below. |
 | `QWENSTEIN_ENGINE_PREFILL_RETRY` | Enabled | Use `0` to diagnose a delayed CPU job without chunk retry. Unset to restore retry. |
 | `QWENSTEIN_ENGINE_BARE_BOOLEAN` | `1` | Use `0` for strict parsing of boolean tool arguments. Set `1` to restore compatible parsing. |
 | `QWENSTEIN_ENGINE_CACHE_RAM` | Minimum of 16 GiB, 25% of RAM and RAM minus GGUF size minus 16 GiB. A zero result from the formula gives a 512 MiB active-session and shared-prefix cache. | Set a limit to fit available RAM, or `0` to disable this tier. Unset to restore the formula. The server pauses RAM cache reuse under system memory pressure. |
@@ -70,6 +70,12 @@ Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '.
 | `QWENSTEIN_ENGINE_PREFILL_CPU_TIME` | Off | Use `1` for CPU timing in a diagnostic run. Unset before measuring production timings. |
 
 The build sets `QWENSTEIN_ENGINE_LIB_DIR` and `QWENSTEIN_GGML_LIB_DIR`.
+
+**Experimental 8 GB profile in this source revision.** On SM 8.6 and 8.9 cards below the 12 GB threshold, use `65536` instead of `131072` for both server and client. The limit includes output. The server rejects a higher configured limit at startup. Validation on physical 8 GB cards is pending.
+
+After CUDA workspace setup the server checks for 6656 MiB free, then tries 6144 MiB. Below that floor, close other GPU applications. The `info` reading precedes workspace allocation. Check `geometry.profile`, `geometry.level`, `prefill_chunk` (4096) and `slots_per_pool` in `server policy`.
+
+To test on a larger card, set `$env:QWENSTEIN_ENGINE_GEOMETRY = '8gb'` before launch. Use `8gb-fallback` to force the lower budget or `fixed-4k` for the standard budget with 4096-token chunks. Use a separate cache directory for each run. Remove the variable and restart to restore automatic selection.
 
 Check `geometry.level`, `slots_per_pool` and `fitted` in `server policy`. If the primary pools do not fit, the server tries smaller pools (`fallback`). A smaller context alone cannot bypass the free VRAM threshold for `fixed`. [Check the available memory](#startup-troubleshooting). Automatic selection of fitted mode requires the bundled profile and at least 700 MiB of free VRAM after loading.
 
@@ -103,10 +109,10 @@ If startup or the first request fails, look for the full error in the server con
 | Symptom | What to check |
 |---|---|
 | A DLL is missing | Keep `target\dist\bin` intact. Check `CUDA_PATH` and rebuild with the [required tools](development.md). |
-| `Unsupported GPU`, `check CUDA device: backend status 3`, `open device arena: backend status 3` | CUDA failed. Check the driver and run `info`. Expect `sm_89` on RTX 40 or `sm_86` on RTX 30 with the experimental ZIP. Both require at least 12 GB of VRAM. |
+| `Unsupported GPU`, `check CUDA device: backend status 3`, `open device arena: backend status 3` | CUDA failed. Check the driver and run `info`. Expect `sm_89` on RTX 40 or `sm_86` on RTX 30 with the experimental ZIP. The minimum is 8 GB for this experimental source build and 12 GB for the earlier ZIPs. |
 | `CPU pool needs at least two available logical processors` | Allow at least two logical processors in the same primary group. Check the process affinity mask and CPU sets, then run `info` again. |
 | `pin CPU worker` / `pin graph host outside the worker set` | If affinity changed, restart the server. Rebuild the executable and backend DLL together. |
-| `open device arena: backend status 2` | Memory allocation failed. Close other GPU applications and rerun `info`. Aim for about 10 GiB free. If fixed allocation still fails, try the steps below. |
+| `open device arena: backend status 2` | Memory allocation failed. Close other GPU applications and rerun `info`. On 12 GB cards aim for about 10 GiB free. For 8 GB see the profile above. |
 | First start appears to stall | ZIP 0.1.0 can verify silently after `CPU placement`. In builds from these sources, the terminal shows bytes per shard on stderr. Redirected logs show only start and result lines or a cache hit. Wait for the listening address. If a hash fails, [check the files](model.md). |
 
-To size the GPU allocation from available memory, set `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` in the server shell and restart the server. If allocation still fails, try a smaller context and lower the client limit to match. Set the variable back to `fixed` before restarting to restore the default.
+**12 GB and larger cards only.** To size the GPU allocation from available memory, set `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` in the server shell and restart the server. If allocation still fails, try a smaller context and lower the client limit to match. Set the variable back to `fixed` before restarting to restore the default.

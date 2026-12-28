@@ -27,18 +27,23 @@ constexpr bool include_ampere = true;
 constexpr auto required_cc = "8.6 or 8.9";
 #endif
 
-// CUDA can report less than the nominal capacity. Match the 12 GB stand's
-// reporting allowance, independently of the free-memory checks below.
+// Allow 256 MiB of reporting variance for both nominal board sizes.
+// Free VRAM is checked independently after the CUDA workspaces are ready.
+constexpr bool compact_device(size_t total) { return total < (12 * 1024 - 256) * mib; }
+
 constexpr bool supported_device(int major, int minor, size_t total) {
     return major == 8 && (minor == 9 || (include_ampere && minor == 6)) &&
-           total >= (12 * 1024 - 256) * mib;
+           total >= (8 * 1024 - 256) * mib;
 }
 
 static_assert(supported_device(8, 6, 12'288 * mib) == include_ampere);
 static_assert(supported_device(8, 9, 12'032 * mib));
 static_assert(supported_device(8, 9, 24'576 * mib));
-static_assert(!supported_device(8, 9, 12'032 * mib - 1));
-static_assert(!supported_device(8, 6, 8'192 * mib));
+static_assert(!compact_device(12'032 * mib));
+static_assert(compact_device(12'032 * mib - 1));
+static_assert(supported_device(8, 6, 8'192 * mib) == include_ampere);
+static_assert(supported_device(8, 9, 7'936 * mib));
+static_assert(!supported_device(8, 9, 7'936 * mib - 1));
 static_assert(!supported_device(8, 0, 40'960 * mib));
 static_assert(!supported_device(8, 7, 16'384 * mib));
 static_assert(!supported_device(12, 0, 32'768 * mib));
@@ -46,14 +51,14 @@ static_assert(!supported_device(12, 0, 32'768 * mib));
 bool check_device(const cudaDeviceProp& props) {
     if (supported_device(props.major, props.minor, props.totalGlobalMem)) return true;
     std::fprintf(stderr, "Unsupported GPU: %s (compute capability %d.%d, %zu MiB VRAM). "
-                 "This build requires compute capability %s and at least 12 GB of VRAM.\n",
+                 "This build requires compute capability %s and at least 8 GB of VRAM.\n",
                  props.name, props.major, props.minor, props.totalGlobalMem / mib, required_cc);
     return false;
 }
 
-constexpr size_t geometry_free(size_t actual, size_t primary) {
+constexpr size_t geometry_free(size_t actual, size_t primary, bool force_fallback = false) {
     if (primary == 0) return actual;
-    if (actual >= primary) return primary;
+    if (!force_fallback && actual >= primary) return primary;
     const size_t fallback = primary - 512 * mib;
     return actual >= fallback ? fallback : 0;
 }
@@ -65,6 +70,13 @@ static_assert(geometry_free(10'499 * mib, 10'500 * mib) == 9'988 * mib);
 static_assert(geometry_free(9'988 * mib, 10'500 * mib) == 9'988 * mib);
 static_assert(geometry_free(9'987 * mib, 10'500 * mib) == 0);
 static_assert(geometry_free(9'987 * mib, 0) == 9'987 * mib);
+static_assert(geometry_free(6'656 * mib, 6'656 * mib) == 6'656 * mib);
+static_assert(geometry_free(6'656 * mib - 1, 6'656 * mib) == 6'144 * mib);
+static_assert(geometry_free(6'144 * mib, 6'656 * mib) == 6'144 * mib);
+static_assert(geometry_free(6'144 * mib - 1, 6'656 * mib) == 0);
+
+static_assert(geometry_free(11'000 * mib, 6'656 * mib, true) == 6'144 * mib);
+static_assert(geometry_free(6'144 * mib - 1, 6'656 * mib, true) == 0);
 
 constexpr size_t geometry_after_rejection(size_t attempted, size_t primary, int status) {
     return status == QW_ENOMEM && attempted == primary ? primary - 512 * mib : 0;
@@ -128,7 +140,9 @@ int allocate_arena(qw_ctx& ctx, size_t fixed, size_t available, size_t requested
             std::fprintf(stderr, "arena allocation of %zu MiB rejected, reducing expert cap by %zu MiB\n",
                          budget.arena_bytes / mib, reduce / mib);
         }
-        if (budget.expert_budget_bytes < reduce) return QW_ENOMEM;
+        if (budget.expert_budget_bytes < reduce ||
+            (ctx.prefill_stream && budget.expert_budget_bytes - reduce < prefill_expert_lease_bytes))
+            return QW_ENOMEM;
         budget.expert_budget_bytes -= reduce;
     }
     return QW_ENOMEM;
@@ -187,14 +201,19 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
         if (status == QW_OK) status = qw_prefill_stream_prepare(ctx);
         if (status != QW_OK) return status;
         // The first 4K forward used another 138 MiB after session creation.
-        if (cfg.capacity > 4096 || expert_limit) first_forward_bytes = 160 * mib;
+        if (cfg.capacity > 4096 || expert_limit || (cfg.flags & QW_FLAG_COMPACT))
+            first_forward_bytes = 160 * mib;
     }
     if (cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) return QW_ECUDA;
-    size_t sizing_free = geometry_free(free_bytes, geometry ? geometry->primary : 0);
+    size_t sizing_free = geometry_free(free_bytes, geometry ? geometry->primary : 0,
+                                       (cfg.flags & QW_FLAG_FORCE_FALLBACK) != 0);
     if (geometry) geometry->actual = free_bytes;
     for (;;) {
         if (geometry) geometry->selected = sizing_free;
-        const size_t arena_minimum = first_forward_bytes + fixed;
+        // Prefill temporarily borrows the end of the expert pool. Check its
+        // minimum here, but leave those bytes in the budget for decode.
+        const size_t lease = ctx.prefill_stream ? prefill_expert_lease_bytes : 0;
+        const size_t arena_minimum = first_forward_bytes + fixed + lease;
         if (sizing_free < cfg.vram_reserve || sizing_free - cfg.vram_reserve < arena_minimum) {
             if (geometry) {
                 const size_t floor = geometry->primary - 512 * mib;
@@ -207,9 +226,7 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
             }
             return QW_ENOMEM;
         }
-        const size_t available = sizing_free - cfg.vram_reserve - arena_minimum;
-        if (expert_limit && ctx.prefill_stream && available < prefill_expert_lease_bytes)
-            return QW_ENOMEM;
+        const size_t available = sizing_free - cfg.vram_reserve - first_forward_bytes - fixed;
         const int status = allocate_arena(ctx, fixed, available, requested_experts,
             QW_MIN_FREE_BYTES + first_forward_bytes, geometry != nullptr, free_bytes, sizing_free);
         if (status == QW_OK) break;
@@ -241,14 +258,21 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
     return ctx.prefill_stream ? qw_prefill_stream_layout(ctx) : QW_OK;
 }
 
-int prepare_device(int& device) {
+int prepare_device(int& device, uint32_t* compact = nullptr) {
     const int primary = qw_prepare_primary(nullptr);
     if (primary != QW_OK) return primary;
     cudaDeviceProp props{};
     if (cudaGetDevice(&device) != cudaSuccess ||
         cudaGetDeviceProperties(&props, device) != cudaSuccess || !check_device(props)) return QW_ECUDA;
+    if (compact) *compact = compact_device(props.totalGlobalMem);
     return QW_OK;
 }
+}
+
+int qw_device_profile(uint32_t* compact) {
+    if (!compact) return QW_EINVAL;
+    int device;
+    return prepare_device(device, compact);
 }
 
 int qw_check_device() {
@@ -320,8 +344,18 @@ static int open_context(const qw_config* config, qw_ctx** out, const uint64_t* e
         ((config->flags & QW_FLAG_WINDOW_ROLLBACK) && config->max_window == 1)) return QW_EINVAL;
 
     int device;
-    const int ready = prepare_device(device);
+    uint32_t compact_device_required = 0;
+    const int ready = prepare_device(device, &compact_device_required);
     if (ready != QW_OK) return ready;
+    const bool compact = (config->flags & QW_FLAG_COMPACT) != 0;
+    if (compact_device_required && !compact) {
+        std::fprintf(stderr, "This device requires the fixed 8 GB profile. "
+                     "The requested diagnostic mode does not use that profile.\n");
+        return QW_EINVAL;
+    }
+    if (((config->flags & QW_FLAG_FORCE_FALLBACK) && !compact) ||
+        (compact && (!geometry || config->capacity > 65'536 ||
+                     config->prefill_chunk != prefill_attention_rows))) return QW_EINVAL;
     auto* ctx = new (std::nothrow) qw_ctx{};
     if (!ctx) return QW_ENOMEM;
     ctx->config = *config;

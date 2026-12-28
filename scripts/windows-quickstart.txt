@@ -2,7 +2,7 @@ Qwenstein | Windows x64 | Experimental / Экспериментальная ве
 
 1. Check your PC / Проверьте компьютер / Proverite računar
 
-GPU  GeForce RTX 40 (sm_89) / RTX 30 (sm_86), 12 GB+ VRAM
+GPU  GeForce RTX 40 (sm_89) / RTX 30 (sm_86), 12 GB+ VRAM / 8 GB experimental
 CPU  x86-64, AVX2, FMA, F16C, BMI1, BMI2
 RAM  64 GB (tested / проверено / testirano)
 
@@ -44,9 +44,9 @@ SR  Za sledeće korake dovoljan je Windows PowerShell 5.1. Samo opciona skripta
 winget install --id Microsoft.PowerShell --source winget
 https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows
 
-EN  Look for sm_89 or sm_86, about 10240 MiB (10 GiB) free and a CPU placement line.
-RU  Найдите sm_89 или sm_86, около 10240 MiB (10 ГиБ) свободной видеопамяти и строку CPU placement.
-SR  Potražite sm_89 ili sm_86, oko 10240 MiB (10 GiB) slobodnog VRAM-a i red CPU placement.
+EN  12 GB+   Look for sm_89 or sm_86, about 10240 MiB (10 GiB) free and a CPU placement line.
+RU  12 ГБ+   Найдите sm_89 или sm_86, около 10240 MiB (10 ГиБ) свободной видеопамяти и строку CPU placement.
+SR  12 GB+   Potražite sm_89 ili sm_86, oko 10240 MiB (10 GiB) slobodnog VRAM-a i red CPU placement.
 
 .\qwenstein.exe info
 
@@ -98,6 +98,13 @@ https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a60
 https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
 
 4. Start the server / Запустите сервер / Pokrenite server
+
+EN  8 GB test only. Replace 131072 with 65536 below. The server needs
+    at least 6144 MiB free after CUDA workspace setup.
+RU  Для проверки на 8 ГБ замените 131072 на 65536 в команде ниже.
+    После подготовки буферов CUDA нужно не менее 6144 МиБ свободной памяти.
+SR  Za test na 8 GB zamenite 131072 sa 65536 u komandi ispod. Posle
+    pripreme bafera CUDA potrebno je najmanje 6144 MiB slobodne memorije.
 
 EN  In the same window, run these commands only if step 3 succeeded.
 RU  Если шаг 3 прошёл без ошибок, выполните команды в том же окне.

@@ -213,6 +213,10 @@
       "level": 3
     },
     {
+      "name": "runtime::engine::c7_tests::compact_prefill_admits_both_fixed_budgets",
+      "level": 3
+    },
+    {
       "name": "runtime::engine::c7_tests::eager_smoke_and_recovery",
       "level": 3
     },

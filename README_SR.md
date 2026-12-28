@@ -22,10 +22,12 @@ Merenje na razvojnoj verziji sa 258 048 ulaznih tokena, procesorom Core i5-14600
 | Komponenta | Šta je potrebno |
 |---|---|
 | Operativni sistem | Windows x64 |
-| Grafička kartica | RTX 40 (Ada) ili RTX 30 (Ampere) uz eksperimentalnu podršku. Potrebno je najmanje 12 GB video-memorije. Posle inicijalizacije CUDA okruženja treba da ostane oko 10 GiB slobodne video-memorije. RTX 50 nije podržana. |
+| Grafička kartica | **Objavljeni ZIP paketi** · RTX 40 (Ada) ili RTX 30 (Ampere) uz eksperimentalnu podršku. Potrebno je najmanje 12 GB video-memorije. Posle inicijalizacije CUDA okruženja treba da ostane oko 10 GiB slobodne video-memorije. RTX 50 nije podržana. |
 | Procesor | x86-64 sa podrškom za AVX2, FMA, F16C, BMI1 i BMI2. Procesu su potrebna najmanje dva logička procesora u primarnoj grupi procesora u Windowsu. |
 | RAM | Testirano samo sa 64 GB. Keš upita može da zauzme do 16 GiB RAM-a. |
 | Disk | 35,2 GB za model i dodatni prostor za izgradnju. Granica keša na disku je manja od dve vrednosti, 32 GiB ili 10% slobodnog prostora pri pokretanju. |
+
+**Testirate karticu sa 8 GB?** Izgradite ovu verziju iz izvornog koda. Eksperimentalni profil za RTX 30 i 40 predviđa kontekst od 64K. Zamenite `131072` sa `65536` u komandi za server i postavkama klijenta. [Uslovi testiranja](docs/running_SR.md#postavke-i-povratak)
 
 Podrazumevani direktorijum keša je `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Promena ograničenja ili isključivanje keša](docs/running_SR.md#postavke-i-povratak)
 
@@ -93,7 +95,7 @@ Proverite grafičku karticu i slobodnu video-memoriju.
 & $exe info
 ```
 
-Potražite `sm_89` (RTX 40) ili `sm_86` (eksperimentalna verzija za RTX 30), oko 10 GiB (10 240 MiB) slobodne memorije i red `CPU placement`. Server podrazumevano koristi po jednu radnu nit na svakom dostupnom brzom fizičkom jezgru i ostavlja poseban logički procesor za upravljačku nit. Da biste ograničili broj radnih niti na četiri, dodajte `--cpu-workers 4` komandi `serve`. [Problemi pri pokretanju](docs/running_SR.md#problemi-pri-pokretanju)
+Potražite `sm_89` (RTX 40) ili `sm_86` (eksperimentalna verzija za RTX 30) i red `CPU placement`. Na kartici sa 12 GB cilj je oko 10 GiB (10 240 MiB) slobodne memorije. Server podrazumevano koristi po jednu radnu nit na svakom dostupnom brzom fizičkom jezgru i ostavlja poseban logički procesor za upravljačku nit. Da biste ograničili broj radnih niti na četiri, dodajte `--cpu-workers 4` komandi `serve`. [Problemi pri pokretanju](docs/running_SR.md#problemi-pri-pokretanju)
 
 ### 2. Izaberite direktorijum modela i pokrenite server
 

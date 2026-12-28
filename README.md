@@ -22,10 +22,12 @@ Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we
 | Component | Required |
 |---|---|
 | OS | Windows x64 |
-| GPU | RTX 40 (Ada) or experimental RTX 30 (Ampere), 12 GB or more. About 10 GiB must be free after CUDA initialization. RTX 50 is unsupported. |
+| GPU | **Released ZIPs** · RTX 40 (Ada) or experimental RTX 30 (Ampere), 12 GB or more. About 10 GiB must be free after CUDA initialization. RTX 50 is unsupported. |
 | CPU | x86-64 with AVX2, FMA, F16C, BMI1 and BMI2. At least two logical processors must be available in the primary Windows processor group. |
 | RAM | Tested with 64 GB only. The prompt cache can use up to 16 GiB of RAM. |
 | Disk | 35.2 GB for the model, plus build space. The disk cache limit is the smaller of 32 GiB and 10% of free space at startup. |
+
+**Testing an 8 GB card?** Build this revision from source. The experimental profile for RTX 30 and 40 targets 64K. Replace `131072` with `65536` in both the server command and the client settings. [Test limits and instructions](docs/running.md#settings-and-rollback)
 
 The default cache directory is `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Change the limits or disable caching](docs/running.md#settings-and-rollback)
 
@@ -93,7 +95,7 @@ Check the GPU and available VRAM.
 & $exe info
 ```
 
-Look for `sm_89` (RTX 40) or `sm_86` (experimental RTX 30), about 10 GiB (10,240 MiB) free and a `CPU placement` line. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
+Look for `sm_89` (RTX 40) or `sm_86` (experimental RTX 30) and a `CPU placement` line. On a 12 GB card, aim for about 10 GiB (10,240 MiB) free. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
 
 ### 2. Choose the model folder and start the server
 

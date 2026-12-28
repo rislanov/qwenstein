@@ -217,6 +217,7 @@ lib,runtime::engine::c7_tests::adapt_replay_exact,3,original GGUF shards and exc
 lib,runtime::engine::c7_tests::adapt_restore_prefill,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::c7_tests::checkpoint_restore,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
 lib,runtime::engine::c7_tests::checkpoint_restore_static,3,"original GGUF shards, frozen 4K fixture and exclusive RTX Ada device",pass,ignored
+lib,runtime::engine::c7_tests::compact_prefill_admits_both_fixed_budgets,3,an exclusive RTX device with at least 6656 MiB free after setup,pass,ignored
 lib,runtime::engine::c7_tests::eager_smoke_and_recovery,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::c7_tests::joined_prefill_respects_expert_lease_budget,3,an exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::c7_tests::default_budget_caps_arena_and_preserves_prefill_lease,optional,an exclusive RTX Ada device,pass,experiment
@@ -257,6 +258,7 @@ lib,runtime::engine::generation::prefill_threshold_receipt,3,original GGUF and e
 lib,runtime::engine::generation::warm_prefill_nt_receipts_cover_boundaries,optional,"original GGUF, warm NT4 opt-in and exclusive RTX Ada GPU",pass,experiment
 lib,runtime::engine::generation::adaptive_cache_publish_fenced,3,original GGUF shards and exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::route_log::tests::publishes_complete_prefill_and_decode_records_while_open,0,local,pass,ordinary
+lib,runtime::engine::tests::compact_geometry_preserves_prefill_and_adaptive_slots,0,local,pass,ordinary
 lib,runtime::engine::tests::fixed_expert_pools_shrink_with_capacity_at_each_tier,0,local,pass,ordinary
 lib,runtime::engine::tests::geometry_policy,0,local,pass,ordinary
 lib,runtime::engine::tests::load_budget,2,the original GGUF shards and exclusive RTX Ada device,pass,ignored
