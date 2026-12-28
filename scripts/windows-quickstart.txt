@@ -37,9 +37,9 @@ SR  Verzija je starija od 7.4 (npr. 5.1)? Koristite winget ili Microsoftov
 winget install --id Microsoft.PowerShell --source winget
 https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows
 
-EN  Check for sm_89, about 10 GiB free VRAM and a CPU placement line.
-RU  Проверьте наличие sm_89, около 10 ГиБ свободной видеопамяти и строки CPU placement.
-SR  Potražite sm_89, oko 10 GiB slobodnog VRAM-a i red CPU placement.
+EN  Look for sm_89, about 10240 MiB (10 GiB) free and a CPU placement line.
+RU  Найдите sm_89, около 10240 MiB (10 ГиБ) свободной видеопамяти и строку CPU placement.
+SR  Potražite sm_89, oko 10240 MiB (10 GiB) slobodnog VRAM-a i red CPU placement.
 
 .\qwenstein.exe info
 
@@ -95,21 +95,26 @@ $first  = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'
 $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 .\qwenstein.exe serve $first $second 8080 131072
 
-EN  First startup can take time while the server checks both files. You may
-    see SHA-256 progress or a cache hit. Wait for the server URL. Leave this
-    window open.
-RU  При первом запуске возможна пауза, пока сервер проверяет оба файла.
-    На экране появится ход проверки SHA-256 или сообщение о попадании в кэш.
-    Дождитесь адреса сервера. Оставьте окно открытым.
-SR  Prvo pokretanje može da potraje dok server proverava obe datoteke.
-    Videćete napredak provere SHA-256 ili poruku o pogotku u kešu.
-    Sačekajte adresu servera. Ostavite ovaj prozor otvoren.
+EN  Checking both files on first startup can take time. Watch the SHA-256
+    byte counts. "GGUF verification cache hit" means the server reused a
+    previous check. Wait for the server URL and leave this window open.
+RU  При первом запуске проверка обоих файлов может занять время. Рядом с SHA-256
+    видно число проверенных байтов. Сообщение "GGUF verification cache hit"
+    означает, что сервер использовал результат предыдущей проверки.
+    Дождитесь адреса сервера и оставьте окно открытым.
+SR  Provera obe datoteke pri prvom pokretanju može da potraje. Uz SHA-256
+    se vidi broj proverenih bajtova. Poruka "GGUF verification cache hit"
+    znači da je server iskoristio rezultat prethodne provere.
+    Sačekajte adresu servera i ostavite ovaj prozor otvoren.
 
 5. First request / Первый запрос / Prvi zahtev
 
-EN  Open a second PowerShell 7.4+ window. The API is ready when this prints qwen4-local.
-RU  Откройте второе окно PowerShell 7.4+. Если команда выведет qwen4-local, API готов.
-SR  Otvorite drugi prozor PowerShell-a 7.4+. API je spreman kada komanda ispiše qwen4-local.
+EN  Open a second PowerShell 7.4+ window. Check /v1/models as shown below.
+    The API is ready when you see qwen4-local. A 404 at / is normal.
+RU  Откройте второе окно PowerShell 7.4+ и проверьте /v1/models командой ниже.
+    Если видите qwen4-local, API готов. Ответ 404 по адресу / ожидаем.
+SR  Otvorite drugi prozor PowerShell-a 7.4+ i proverite /v1/models komandom ispod.
+    API je spreman kada vidite qwen4-local. Odgovor 404 na adresi / je očekivan.
 
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
 

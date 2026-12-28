@@ -134,7 +134,8 @@ class WindowsBuild(unittest.TestCase):
         self.assertTrue(choices[0].startswith("$modelDir = '"))
         self.assertEqual(choices[1], r"$modelDir = .\scripts\download-model.ps1")
         self.assertTrue(choices[2].startswith(choices[1] + " -ModelDir "))
-        for step in ("$PSVersionTable.PSVersion", r".\qwenstein.exe serve $first $second 8080",
+        for step in ("$PSVersionTable.PSVersion", "sm_89", "10240 MiB", "CPU placement",
+                     r".\qwenstein.exe serve $first $second 8080 131072", "GGUF verification cache hit",
                      "http://127.0.0.1:8080/v1/models", "http://127.0.0.1:8080/v1/chat/completions",
                      "$reply.choices[0].message.content", "Ctrl+C"):
             self.assertIn(step, guide)
