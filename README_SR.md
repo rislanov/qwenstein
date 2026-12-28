@@ -119,11 +119,13 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 Poslednji argument određuje ukupan broj tokena za upit i odgovor. Koristite `131072` za 128K ili `262144` za 256K.
 
-U objavljenom ZIP paketu 0.1.0 posle reda `CPU placement` može doći do pauze bez ispisa. Server proverava datoteke nezavisno od skripte. Verzije izgrađene iz ovog izvornog koda prikazuju napredak provere SHA-256 ili pogodak u kešu. U ZIP paketu napravljenom iz ovog koda server može da koristi rezultat skripte za neizmenjene datoteke na lokalnom NTFS disku pod istim nalogom. Pre slanja zahteva sačekajte `http://127.0.0.1:8080`.
+U objavljenom ZIP paketu 0.1.0 posle reda `CPU placement` može doći do pauze bez ispisa. Server proverava datoteke nezavisno od skripte. Verzije izgrađene iz ovog izvornog koda prikazuju napredak provere SHA-256 ili pogodak u kešu. U ZIP paketu napravljenom iz ovog koda server može da koristi rezultat skripte za neizmenjene datoteke na lokalnom NTFS disku pod istim nalogom.
 
 ### 3. Pošaljite prvi upit
 
-Otvorite drugi prozor PowerShell-a. U pregledaču možete proveriti [spisak modela](http://127.0.0.1:8080/v1/models). Putanja `/` vraća HTTP 404. Sledeća komanda treba da ispiše `qwen4-local`.
+Sačekajte da server ispiše adresu. Aktuelne verzije ispisuju punu [adresu spiska modela](http://127.0.0.1:8080/v1/models). Otvorite je u pregledaču i potražite `qwen4-local`. Ako koristite ZIP paket 0.1.0, dodajte `/v1/models` na kraj ispisane adrese. Putanja `/` vraća HTTP 404.
+
+U drugom prozoru PowerShell-a sledeća komanda takođe treba da ispiše `qwen4-local`.
 
 ```powershell
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id

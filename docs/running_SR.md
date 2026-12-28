@@ -11,7 +11,7 @@ $second = Join-Path $model 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 .\target\dist\bin\qwenstein.exe serve $first $second 8080 131072
 ```
 
-U drugoj konzoli proverite `qwen4-local` komandom `Invoke-RestMethod http://127.0.0.1:8080/v1/models`. Uskladite ograničenja klijenta sa kapacitetom servera.
+U pregledaču otvorite ispisanu adresu koja se završava sa `/v1/models` i potražite `qwen4-local` ili proverite spisak u drugoj konzoli komandom `Invoke-RestMethod http://127.0.0.1:8080/v1/models`. Uskladite ograničenja klijenta sa kapacitetom servera.
 
 Red `CPU placement` prikazuje grupu procesora u Windowsu, broj radnih niti, brojeve njihovih logičkih procesora i broj procesora upravljačke niti. U primarnoj grupi server poštuje masku afiniteta procesa i njegove podrazumevane skupove procesora. Bira po jednu radnu nit za svako fizičko jezgro najbrže dostupne klase. Ako postoji samo jedna klasa, u obzir dolaze sva jezgra. Za upravljačku nit server prvo bira sporije jezgro, zatim slobodno brzo jezgro, pa drugi logički procesor zauzetog jezgra (SMT). Ako nema slobodnog logičkog procesora, server ostavlja jedno jezgro za upravljanje. Posle promene afiniteta ponovo pokrenite server.
 

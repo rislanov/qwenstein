@@ -119,11 +119,13 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 The last argument sets the total token budget for the prompt and reply. Use `131072` for 128K or `262144` for 256K.
 
-The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account. Wait for `http://127.0.0.1:8080` before sending requests.
+The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account.
 
 ### 3. Send a prompt
 
-Open a second PowerShell window. To check readiness in a browser, open [the model list](http://127.0.0.1:8080/v1/models). The root path `/` returns HTTP 404. The following command should print `qwen4-local`.
+Wait for the server to print its address. Current builds print the full [model list URL](http://127.0.0.1:8080/v1/models). Open it in a browser and look for `qwen4-local`. With ZIP 0.1.0, append `/v1/models` to the printed address. The root path `/` returns HTTP 404.
+
+In a second PowerShell window, this command should also print `qwen4-local`.
 
 ```powershell
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
