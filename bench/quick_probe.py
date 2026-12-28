@@ -1,6 +1,6 @@
 """Collect two cold-request diagnostics from one preflighted llama-server."""
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from http.client import HTTPConnection, HTTPException
 import json
 from math import isfinite
@@ -221,7 +221,7 @@ def _consume(events, row, started):
             raise ValueError(f"conflicting native {name}")
 
 
-def _request(port, body, wire, row, timeout_s):
+def _request(port, body, wire, row, timeout_s, monitor):
     deadline = monotonic() + timeout_s
     with closing(HTTPConnection("127.0.0.1", port, timeout=timeout_s)) as conn:
         conn.connect()
@@ -233,7 +233,7 @@ def _request(port, body, wire, row, timeout_s):
                 "Content-Type": "application/json", "Accept": "text/event-stream",
             })
             sock.settimeout(_remaining(deadline))
-            with conn.getresponse() as reply:
+            with monitor(row), conn.getresponse() as reply:
                 row["http_status"] = reply.status
                 if reply.status != 200 or reply.headers.get_content_type() != "text/event-stream":
                     for _ in _blocks(reply, wire, sock, deadline):
@@ -248,7 +248,8 @@ def _write(path, row):
         file.write("\n")
 
 
-def probe(port: int, model: str, messages: list, out: Path, timeout_s: float) -> list[dict]:
+def probe(port: int, model: str, messages: list, out: Path, timeout_s: float,
+          *, monitor=nullcontext) -> list[dict]:
     """Send two identical requests and save private diagnostic artifacts."""
     if type(port) is not int or not 0 < port < 65536 or not isfinite(timeout_s) or timeout_s <= 0:
         raise ValueError("expected a valid port and a positive finite request timeout")
@@ -274,7 +275,7 @@ def probe(port: int, model: str, messages: list, out: Path, timeout_s: float) ->
         _write(record, row)
         with name.with_suffix(".sse").open("xb") as wire:
             try:
-                _request(port, body, wire, row, timeout_s)
+                _request(port, body, wire, row, timeout_s, monitor)
                 row["status"] = "ok"
             except ValueError as error:
                 row.update(status="invalid", reason=str(error))

@@ -6,6 +6,11 @@ bench/test_quick.py,test_quick.QuickTests.test_context_and_build_must_match,0,lo
 bench/test_quick.py,test_quick.QuickTests.test_download_deadline_before_eof,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_failed_probe_preserves_diagnostic,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_fixture_fails_unreachable_length,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_gpu_placement_and_sampler_reject_wrong_device,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_gpu_samples_require_load_and_propagate_failures,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_gpu_selection_blocks_before_launch,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_gpu_selection_by_uuid_survives_reordering,0,local,pass,ordinary
+bench/test_quick.py,test_quick.QuickTests.test_gpu_timeout_keeps_request_metrics,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_matching_binary_and_uppercase_digest,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_metadata_trickle_obeys_total_deadline,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_offline_end_to_end_diagnostic_and_replay,0,local,pass,ordinary

@@ -1,5 +1,6 @@
 """Readiness checks and unscored Quick diagnostics. No calibration or profile writes."""
 import argparse
+from functools import partial
 import hashlib
 import http.client
 import json
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "bench/profiles/rtx-4070-ti-12gb-i5-14600kf.json"
 sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "bench/compare"), str(ROOT / "scripts")]
 import engines
+import quick_gpu
 import quick_probe
 import restore
 
@@ -106,22 +108,13 @@ def check_props(props, commit, alias):
         raise ValueError("expected one slot with 128K capacity")
 
 
-def device():
-    query = "name,memory.total,memory.free,driver_version,utilization.gpu"
-    output = subprocess.check_output(["nvidia-smi", "--query-gpu=" + query, "--format=csv,noheader,nounits"],
-                                     text=True, timeout=10)
-    line, = output.strip().splitlines()
-    name, total, free, driver, busy = line.split(", ")
-    return dict(name=name, total_mib=int(total), free_mib=int(free), driver=driver, busy=int(busy))
-
-
-def plan(paths, entries, offline):
+def plan(paths, entries, offline, gpu_uuid=None):
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
     info = dict(scoreable=False, os=platform.system(), cpu=platform.processor(), engines={}, shards=[])
     if platform.system() != "Windows":
         info["stand_blocker"] = "real probes require the Windows reference stand"
     try:
-        info["gpu"] = device()
+        _, _, info["gpu"] = quick_gpu.select(gpu_uuid)
     except ERRORS as error:
         info["gpu_error"] = str(error)
     for path, entry in zip(paths, entries):
@@ -145,20 +138,17 @@ def plan(paths, entries, offline):
     return info
 
 
-def stand():
+def stand(requested):
     if platform.system() != "Windows":
         raise ValueError("the real probe requires the Windows reference stand")
-    gpu = device()
-    if "RTX 4070 Ti" not in gpu["name"] or abs(gpu["total_mib"] - 12288) > 256:
-        raise ValueError("expected a 12 GB RTX 4070 Ti")
-    if gpu["busy"] > 10:
-        raise ValueError("GPU busy before probe")
-    return dict(gpu=gpu, cpu=platform.processor(), os=platform.platform())
+    uuid, bus, gpu = quick_gpu.select(requested)
+    return uuid, bus, dict(gpu=gpu, cpu=platform.processor(), os=platform.platform())
 
 
 def launch_args(server, shard, alias):
     return [str(server), "--host", "127.0.0.1", "--port", "{port}", "--alias", alias,
             "--offline", "--model", str(shard), "--ctx-size", str(CAPACITY), "--parallel", "1",
+            "--device", "CUDA0", "--log-verbosity", "3", "--log-colors", "off",
             "--fit", "on", "--threads", "6", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
             "--flash-attn", "on", "--no-cache-prompt", "--cache-ram", "0", "--no-context-shift",
             "--reasoning", "off", "--no-webui"]
@@ -260,25 +250,38 @@ def report(out):
         if engines.digest(out / name) != digest:
             raise ValueError(f"changed diagnostic artifact: {name}")
     rows = []
+    readings = []
     for n in (1, 2):
         path = out / f"request-{n}.json"
         if path.is_file():
             row = json.loads(path.read_text(encoding="utf-8"))
+            readings.append(row.get("gpu_samples", []))
             rows.append({key: row[key] for key in ("attempt", "status", "reason", "prompt_tokens",
                          "cached_tokens", "completion_tokens", "ttft_ms", "finish_reason")})
     status, reason = meta["status"], meta.get("reason", "")
     launch = {}
     if "launch.json" in meta.get("hashes", {}):
         launch = json.loads((out / "launch.json").read_text(encoding="utf-8"))
+    gpu = None
     if status == "complete":
         valid = len(rows) == 2 and all(row["status"] == "ok" for row in rows)
         status = "ok" if valid else "failed"
+        if not valid:
+            reason = next((row["reason"] for row in rows if row["reason"]), "incomplete requests")
         try:
             check_modules(launch, meta.get("server_sha256"))
+            # Older unscored bundles predate explicit binding and have no placement evidence.
+            argv = launch.get("argv", [])
+            if valid and ("gpu_binding" in meta or "--device" in argv):
+                if meta.get("gpu_binding") != "uuid" or not any(
+                        arg == "--device" and value == "CUDA0" for arg, value in zip(argv, argv[1:])):
+                    raise ValueError("missing Quick GPU binding")
+                quick_gpu.check_placement((out / "server.log").read_text(encoding="utf-8"))
+                gpu = dict(meta["host"]["gpu"], requests=[quick_gpu.summary(group) for group in readings])
         except ValueError as error:
             status, reason = "failed", str(error)
     return dict(mode="probe", engine="llama.cpp", release=meta.get("release"), scoreable=False, status=status,
-                reason=reason, requests=rows,
+                reason=reason, requests=rows, gpu=gpu,
                 loaded_non_system_sha256=launch.get("loaded_non_system_sha256"))
 
 
@@ -288,14 +291,16 @@ def diagnose(args, paths, entries):
         raise ValueError("use an evidence directory outside the checkout")
     out.mkdir(parents=True, exist_ok=False)
     meta = dict(mode="probe", engine="llama.cpp", scoreable=False, status="incomplete", started_epoch_s=time(),
-                provenance="operator-pinned binary, self-reported build commit")
+                gpu_binding="uuid", provenance="operator-pinned binary, self-reported build commit")
     record = out / "diagnostic.json"
     save(record, meta)
+    log = out / "server.log"
+    bus = None
     try:
         # A local, process-lifetime mutex prevents two Quick jobs sharing the GPU.
         with socket.socket() as lock:
             lock.bind(("127.0.0.1", 49327))
-            stand()
+            uuid, _, _ = stand(args.gpu_uuid)
             prepare(paths, entries, False)
             meta["shards"] = [e["sha256"] for e in entries]
             meta["release"] = release("llama.cpp")
@@ -303,14 +308,15 @@ def diagnose(args, paths, entries):
             exe = args.server.resolve(strict=True)
             digest = args.server_sha256.lower()
             meta["server_sha256"] = digest
-            meta["version"] = check_binary(exe, digest, commit)
-            meta["host"] = stand()
+            meta["version"] = quick_gpu.redact(check_binary(exe, digest, commit))
+            # Shard verification and release lookup can take minutes. Recheck the same card.
+            uuid, bus, meta["host"] = stand(uuid)
             alias = "quick-" + secrets.token_hex(8)
             config = dict(argv=launch_args(exe, paths[0], alias), model=alias,
                           sha256=digest, version=meta["release"]["tag"])
             save(record, meta)
             deadline = monotonic() + 180
-            with engines.server(config, CAPACITY, out, 180) as port:
+            with engines.server(config, CAPACITY, out, 180, gpu_uuid=uuid) as port:
                 launch = json.loads((out / "launch.json").read_text(encoding="utf-8"))
                 check_modules(launch, digest, live=True)
                 while api(port, "/health", None, deadline).get("status") != "ok":
@@ -320,12 +326,18 @@ def diagnose(args, paths, entries):
                 if not Path(props["model_path"]).samefile(paths[0]):
                     raise ValueError("unexpected active model")
                 meta["build_info"] = props["build_info"]
+                quick_gpu.check_placement(quick_gpu.redact(log.read_text(encoding="utf-8", errors="replace"), bus))
                 sample = fixture(port)
                 save(out / "fixture.json", sample)
-                quick_probe.probe(port, alias, sample["messages"], out, 90)
+                quick_probe.probe(port, alias, sample["messages"], out, 90,
+                                  monitor=partial(quick_gpu.monitor, uuid))
             meta["status"] = "complete"
     except ERRORS as error:
-        meta.update(status="failed", reason=str(error))
+        meta.update(status="failed", reason=quick_gpu.redact(str(error)))
+    finally:
+        if log.is_file():
+            text = log.read_text(encoding="utf-8", errors="replace")
+            log.write_text(quick_gpu.redact(text, bus), encoding="utf-8")
     meta["hashes"] = {p.name: engines.digest(p) for p in out.iterdir() if
                       p.name in ("server.log", "fixture.json", "launch.json") or
                       re.fullmatch(r"request-[12]\.(json|sse)", p.name)}
@@ -336,9 +348,12 @@ def diagnose(args, paths, entries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("devices", help="list local GPUs and private UUIDs")
     for name in ("plan", "prepare", "probe"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--model-dir", type=Path)
+        if name in ("plan", "probe"):
+            cmd.add_argument("--gpu-uuid", help="full GPU UUID from devices")
         if name == "plan":
             cmd.add_argument("--offline", action="store_true")
         if name == "prepare":
@@ -349,12 +364,15 @@ def main():
             cmd.add_argument("--out", type=Path, required=True)
     sub.add_parser("report").add_argument("out", type=Path)
     args = parser.parse_args()
+    if args.command == "devices":
+        print(json.dumps(quick_gpu.devices(), indent=2))
+        return 0
     if args.command != "report":
         paths, entries = model_files(args.model_dir)
     if args.command == "report":
         result = report(args.out)
     elif args.command == "plan":
-        result = plan(paths, entries, args.offline)
+        result = plan(paths, entries, args.offline, args.gpu_uuid)
     elif args.command == "prepare":
         prepare(paths, entries, args.fetch)
         result = {"verified": [str(p) for p in paths]}

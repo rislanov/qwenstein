@@ -53,6 +53,8 @@ Ponavljanje snimljenih sesija meri brzinu odgovora. U zasebnom [zadatku izmene r
 
 Postavite `$ModelDir` na direktorijum sa oba GGUF fajla pod izvornim imenima, `$Server` na izvršni fajl, `$Sha256` na potvrđenu kontrolnu sumu i `$RunDir` na novi privatni direktorijum izvan Git repozitorijuma. Probu pokrenite samo na slobodnom računaru uz odobrenje.
 
+Za spisak kartica pokrenite lokalno `python -I -B bench/quick.py devices`. Ne objavljujte izlaz. Za izbor kartice prosledite njen pun UUID pomoću `--gpu-uuid $GpuUuid` komandama `plan` i `probe`. Quick automatski bira karticu samo ako tačno jedna odgovara po modelu i kapacitetu VRAM-a. Opterećenje izabrane kartice iznad 10% blokira pokretanje.
+
 ~~~powershell
 python -I -B bench/quick.py plan --model-dir $ModelDir
 python -I -B bench/quick.py prepare --model-dir $ModelDir
@@ -60,11 +62,13 @@ python -I -B bench/quick.py probe --model-dir $ModelDir --server $Server --serve
 python -I -B bench/quick.py report $RunDir
 ~~~
 
+Quick ograničava vidljivost kartica za server na izabrani UUID, proverava PCI adresu i CUDA bafer modela u dnevniku i uzima uzorke sa te kartice tokom svakog zahteva. Izveštaj prikazuje najveću potrošnju VRAM-a cele kartice i dogovorenu generaciju i širinu PCIe veze pri najvećem zabeleženom opterećenju. Za uspešnu proveru potrebni su potvrda rasporeda i bar jedan uzorak sa opterećenjem iznad 10% za svaki zahtev. Rezultate za svaku karticu i konfiguraciju čuvajte u zasebnim privatnim direktorijumima. Posle promene hardvera pre poređenja ponovite A/A kalibraciju na referentnoj kartici sa istom verzijom programa i istim ulaznim podacima. Sama dijagnostika ne kalibriše računar.
+
 Komanda `plan --offline` preskače upite ka GitHub-u. Bez `--model-dir` skripta koristi `QWENSTEIN_SHARD_1` i `QWENSTEIN_SHARD_2` ili zabeležene putanje u radnom prostoru. Samo `prepare --fetch` preuzima delove modela koji nedostaju. Ako se kontrolne sume razlikuju, skripta se zaustavlja i čuva postojeće fajlove. Ako skripta ne uspe da preimenuje provereni deo modela, ponovite `prepare --fetch`. Skripta će iskoristiti proverenu datoteku `.gguf.partial` bez ponovnog preuzimanja.
 
 Za verzije sa dinamičkim bibliotekama stavite DLL datoteke llama.cpp i GGML, uključujući `ggml-cuda.dll`, pored `llama-server.exe`. Skripta upoređuje heš programa sa `$Sha256`. Heševe DLL datoteka beleži u izveštaju komande `report` radi ručnog poređenja sa pouzdanom verzijom.
 
-Skripta dva puta šalje isti probni upit, proverava 4096 ulaznih tokena, nula tokena iz keša i 128 izlaznih tokena i meri vreme do prvog vidljivog teksta. Podaci ostaju lokalni uz oznaku `scoreable: false`. Stvarni raspored težina proverite u dnevniku servera. Rezultati i profili se ne objavljuju.
+Skripta dva puta šalje isti probni upit, proverava 4096 ulaznih tokena, nula tokena iz keša i 128 izlaznih tokena i meri vreme do prvog vidljivog teksta. Podaci ostaju lokalni uz oznaku `scoreable: false`. Rezultati i profili se ne objavljuju.
 
 ## Tumačenje dijagnostike
 

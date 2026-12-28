@@ -53,6 +53,8 @@ With Python 3.12 and GitHub CLI, [Quick](quick.py) checks releases for four engi
 
 Set `$ModelDir` to the existing directory with both original GGUF filenames. Set `$Server` to the executable, `$Sha256` to its pinned digest and `$RunDir` to a new private directory outside Git. Use the probe only on an idle, authorized stand.
 
+Run `python -I -B bench/quick.py devices` locally to list cards. Keep the output private. To select a card, pass `--gpu-uuid $GpuUuid` to both `plan` and `probe` with its full UUID. Quick selects automatically only when exactly one card meets the model and VRAM checks. Utilization above 10% blocks the selected card.
+
 ~~~powershell
 python -I -B bench/quick.py plan --model-dir $ModelDir
 python -I -B bench/quick.py prepare --model-dir $ModelDir
@@ -60,11 +62,13 @@ python -I -B bench/quick.py probe --model-dir $ModelDir --server $Server --serve
 python -I -B bench/quick.py report $RunDir
 ~~~
 
+Quick restricts the server to the selected UUID, checks its logged PCI address and CUDA model buffer, and samples that card during each request. The report shows device-wide peak VRAM use and the negotiated PCIe generation and width at peak observed utilization. Each request must have a sample above 10% utilization and verified placement. Keep each card and configuration in separate private run directories. After hardware changes, repeat A/A calibration on the reference card with the same build and inputs before comparing results. This diagnostic alone does not calibrate the stand.
+
 Use `plan --offline` to skip GitHub. Without `--model-dir`, the runner checks `QWENSTEIN_SHARD_1` and `QWENSTEIN_SHARD_2` or the locked workspace paths. Only `prepare --fetch` downloads missing shards. It preserves existing files and stops on mismatches. If publishing a verified shard fails, repeat `prepare --fetch` to reuse the verified `.gguf.partial` file.
 
 For shared builds, keep the llama.cpp and GGML DLLs, including `ggml-cuda.dll`, beside `llama-server.exe`. The probe verifies the executable against `$Sha256`. It records DLL hashes in `report` for manual comparison with the trusted build.
 
-The probe sends the same development prompt twice, checks 4,096 input tokens, zero cached tokens and 128 output tokens, and records time to first visible text. Output is private and marked `scoreable: false`. Inspect the server log for actual placement. No scores or profiles are published.
+The probe sends the same development prompt twice, checks 4,096 input tokens, zero cached tokens and 128 output tokens, and records time to first visible text. Output is private and marked `scoreable: false`. No scores or profiles are published.
 
 ## Reading diagnostic output
 

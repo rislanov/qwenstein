@@ -196,7 +196,7 @@ def ready(process, port, cfg, log, deadline):
 
 
 @contextmanager
-def server(cfg: dict, capacity: int, out: Path, timeout_s: float, *, disk_off=False):
+def server(cfg: dict, capacity: int, out: Path, timeout_s: float, *, disk_off=False, gpu_uuid=None):
     start = time.monotonic()
     out = out.resolve()
     record = inventory(cfg)
@@ -230,6 +230,9 @@ def server(cfg: dict, capacity: int, out: Path, timeout_s: float, *, disk_off=Fa
     if "binding" in cfg:
         private[prefix + "REPLAY_IDS"] = "1"
     env.update(private)
+    if gpu_uuid is not None:
+        # Keep the physical device identifier out of the recorded launch environment.
+        env["CUDA_VISIBLE_DEVICES"] = gpu_uuid
     paths = [str(Path(record["path"]).parent), *cfg.get("path", [])]
     env["PATH"] = os.pathsep.join([*paths, env.get("PATH", "")])
     log = out / "server.log"

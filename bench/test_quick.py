@@ -12,6 +12,13 @@ from unittest.mock import patch
 import quick
 
 
+GPU_A = "GPU-aaaaaaaa-1234-5678-9abc-123456789abc"
+GPU_B = "GPU-bbbbbbbb-1234-5678-9abc-123456789abc"
+CARD = "NVIDIA GeForce RTX 4070 Ti, 12288, 11300, 600.1, 0"
+CARD_A = f"{GPU_A}, 00000000:01:00.0, {CARD}\n"
+CARD_B = f"{GPU_B}, 00000000:0A:00.0, {CARD}\n"
+LOG = ("load_model: using device CUDA0 (NVIDIA GeForce RTX 4070 Ti) (0000:0a:00.0) - 11300 MiB free\n"
+       "load_tensors:        CUDA0 model buffer size =  8000.32 MiB\n")
 COMMIT = "a12345bc" * 5
 RELEASE = {"tag_name": "v1.2.0", "draft": False, "prerelease": False,
            "published_at": "2026-12-16T10:00:00Z", "html_url": "https://example.invalid/tag"}
@@ -29,6 +36,98 @@ class QuickTests(unittest.TestCase):
         for p in self.parts:
             p.write_bytes(b"abc")
         self.out = self.base / "evidence"
+
+    def test_gpu_selection_by_uuid_survives_reordering(self):
+        a, b = CARD_A, CARD_B
+        other = a.replace("4070", "3090")
+        for rows, requested in [(b, None), (other + b, None), (other.replace("11300", "N/A") + b, None),
+                                (a + b, GPU_B), (b + a, GPU_B)]:
+            with patch.object(subprocess, "check_output", return_value=rows):
+                uuid, bus, info = quick.quick_gpu.select(requested)
+                self.assertEqual(bus, "00000000:0A:00.0")
+                self.assertEqual(uuid, GPU_B)
+                self.assertEqual(info["total_mib"], 12288)
+                self.assertNotIn(GPU_B, json.dumps(info))
+        with patch.object(subprocess, "check_output", return_value=a + b):
+            self.assertEqual([row["uuid"] for row in quick.quick_gpu.devices()], [GPU_A, GPU_B])
+
+    def test_gpu_selection_blocks_before_launch(self):
+        a, b = CARD_A, CARD_B
+        for rows, requested, message in [
+            ("", None, "no GPU"), ("No devices were found", None, "no GPU"),
+            (a + b, None, "multiple"), (a, GPU_B, "not found"),
+            (a, GPU_A[:12], "invalid"), (a + a, GPU_A, "duplicate"),
+            (a.replace("600.1, 0", "600.1, 11") + b, None, "multiple"),
+            (a.replace("4070", "3090") + b, GPU_A, "unsupported"),
+            (a.replace("12288", "16384"), None, "unsupported"),
+            (a.replace("600.1, 0", "600.1, 11") + b, GPU_A, "busy"),
+        ]:
+            with (self.subTest(message=message), patch.object(subprocess, "check_output", return_value=rows),
+                  self.assertRaisesRegex(ValueError, message) as failure):
+                quick.quick_gpu.select(requested)
+            self.assertNotIn("GPU-", str(failure.exception))
+        missing = subprocess.CalledProcessError(6, "nvidia-smi", stderr="No devices were found")
+        with (patch.object(subprocess, "check_output", side_effect=missing),
+              self.assertRaisesRegex(ValueError, "no GPU")):
+            quick.quick_gpu.select(None)
+
+    def test_gpu_placement_and_sampler_reject_wrong_device(self):
+        def check(log):
+            quick.quick_gpu.check_placement(quick.quick_gpu.redact(log, "00000000:0A:00.0"))
+
+        check(LOG)
+        for log in ["", LOG.replace("0a:", "01:"), LOG.replace("8000.32", "0.0"),
+                    LOG + LOG.replace("8000.32", "0.00"), LOG + LOG.splitlines()[0],
+                    LOG.replace("CUDA0", "CUDA1"), LOG + LOG.replace("0a:", "01:")]:
+            with self.assertRaises(ValueError):
+                check(log)
+        a, b = f"{GPU_A}, 8000, 89, 3, 8\n", f"{GPU_B}, 9000, 76, 4, 16\n"
+        for rows in [a + b, b + a]:
+            with patch.object(subprocess, "check_output", return_value=rows):
+                self.assertEqual(quick.quick_gpu.sample(GPU_B),
+                                 dict(used_mib=9000, busy=76, pcie_gen=4, pcie_width=16))
+        with patch.object(subprocess, "check_output", return_value=a), self.assertRaises(ValueError):
+            quick.quick_gpu.sample(GPU_B)
+
+    def test_gpu_samples_require_load_and_propagate_failures(self):
+        active = dict(used_mib=9000, busy=87, pcie_gen=4, pcie_width=16)
+        idle = dict(used_mib=8000, busy=0, pcie_gen=1, pcie_width=8)
+        for readings in [[], [idle], [dict(idle, busy=10)], [dict(active, pcie_width=0)]]:
+            with self.assertRaises(ValueError):
+                quick.quick_gpu.summary(readings)
+        summary = quick.quick_gpu.summary([idle, active, idle])
+        self.assertEqual(summary["pcie_gen"], 4)
+        self.assertEqual(summary["active_samples"], 1)
+        from threading import Event
+        started = Event()
+
+        def fail(uuid):
+            started.set()
+            raise ValueError("sampling failed")
+
+        with (patch.object(quick.quick_gpu, "sample", side_effect=fail),
+              self.assertRaisesRegex(ValueError, "sampling failed"),
+              quick.quick_gpu.monitor(GPU_B, {})):
+            self.assertTrue(started.wait(2))
+
+    def test_gpu_timeout_keeps_request_metrics(self):
+        from functools import partial
+        from test_quick_probe import server, VALID, MESSAGES
+
+        def respond(wire):
+            sleep(0.05)
+            wire.write(VALID)
+
+        self.out.mkdir()
+        with (server(respond) as (port, _),
+              patch.object(subprocess, "check_output", side_effect=subprocess.TimeoutExpired("nvidia-smi", 10))):
+            rows = quick.quick_probe.probe(port, "local", MESSAGES, self.out, 2,
+                                          monitor=partial(quick.quick_gpu.monitor, GPU_B))
+        saved = json.loads((self.out / "request-1.json").read_text())
+        self.assertEqual(saved, rows[0])
+        self.assertEqual(saved["status"], "invalid")
+        self.assertIn("nvidia-smi", saved["reason"])
+        self.assertEqual(saved["completion_tokens"], 128)
 
     def test_prepare_reuses_both_shards_and_fetches_only_missing(self):
         with patch.object(quick.restore, "urlopen", side_effect=lambda *a, **kw: self.parts[0].open("rb")) as get:
@@ -206,9 +305,10 @@ class QuickTests(unittest.TestCase):
         from types import SimpleNamespace
         from test_quick_probe import VALID
         fake = self.base / "fixture server.py"
-        fake.write_text(FAKE.replace("PROBE_RESPONSE", repr(VALID)), encoding="utf-8")
+        fake.write_text(FAKE.replace("PROBE_RESPONSE", repr(VALID)).replace("EXPECTED_UUID", repr(GPU_B))
+                        .replace("SERVER_LOG", repr(LOG)), encoding="utf-8")
         args = SimpleNamespace(server=Path(sys.executable), server_sha256=quick.engines.digest(Path(sys.executable)),
-                               out=self.out)
+                               out=self.out, gpu_uuid=GPU_B)
         original = quick.launch_args
 
         def command(*values):
@@ -218,15 +318,26 @@ class QuickTests(unittest.TestCase):
             self.assertNotIn("--model-url", argv)
             return [sys.executable, "-I", "-B", str(fake), *argv[1:]]
 
+        def smi(argv, **kwargs):
+            self.assertNotIn(GPU_B, str(argv))
+            if "memory.used" in argv[1]:
+                return f"{GPU_B}, 9000, 76, 4, 16\n{GPU_A}, 300, 0, 1, 8\n"
+            return CARD_A + CARD_B
+
         before = quick.REGISTRY.read_bytes()
         # The fake server does not need the machine-wide GPU lock.
         with (patch.object(quick, "socket"),
               patch.object(quick, "release", return_value={"tag":"v1.2.0", "commit":COMMIT}),
-              patch.object(quick, "check_binary", return_value="mock"),
-              patch.object(quick, "stand", return_value={"test":True}),
+              patch.object(quick, "check_binary", return_value="mock " + GPU_A),
+              patch.object(quick.platform, "system", return_value="Windows"),
+              patch.object(quick.platform, "processor", return_value="CPU"),
+              patch.object(quick.platform, "platform", return_value="Windows"),
+              patch.dict(quick.os.environ, CUDA_VISIBLE_DEVICES=GPU_A),
+              patch.object(subprocess, "check_output", side_effect=smi),
               patch.object(quick, "check_modules"),
               patch.object(quick, "launch_args", side_effect=command)):
             result = quick.diagnose(args, self.parts, self.entries)
+            self.assertEqual(quick.os.environ["CUDA_VISIBLE_DEVICES"], GPU_A)
             with self.assertRaises(FileExistsError):
                 quick.diagnose(args, self.parts, self.entries)
         self.assertEqual(result["status"], "ok", result)
@@ -234,16 +345,32 @@ class QuickTests(unittest.TestCase):
             self.assertEqual(result, quick.report(self.out))
         self.assertFalse(result["scoreable"])
         self.assertEqual(len(result["requests"]), 2)
+        for request in result["gpu"]["requests"]:
+            self.assertEqual(request["peak_used_mib"], 9000)
+            self.assertEqual(request["pcie_gen"], 4)
+            self.assertEqual(request["pcie_width"], 16)
+        for path in self.out.iterdir():
+            if path.is_file():
+                self.assertNotIn(b"GPU-", path.read_bytes())
+                self.assertNotIn(b"0a:00.0", path.read_bytes().lower())
         self.assertEqual(quick.REGISTRY.read_bytes(), before)
         launch = json.loads((self.out/"launch.json").read_text())
         self.assertIn("exit_code", launch)
+        # Missing launch arguments must not downgrade a new diagnostic to legacy validation.
+        del launch["argv"]
+        quick.save(self.out / "launch.json", launch)
+        meta = json.loads((self.out / "diagnostic.json").read_text())
+        meta["hashes"]["launch.json"] = quick.engines.digest(self.out / "launch.json")
+        quick.save(self.out / "diagnostic.json", meta)
+        with patch.object(quick, "check_modules"):
+            self.assertEqual(quick.report(self.out)["status"], "failed")
         (self.out/"request-2.sse").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             quick.report(self.out)
 
     def test_failed_probe_preserves_diagnostic(self):
         from types import SimpleNamespace
-        args = SimpleNamespace(out=self.out, server=Path(sys.executable), server_sha256="f"*64)
+        args = SimpleNamespace(out=self.out, gpu_uuid=None, server=Path(sys.executable), server_sha256="f"*64)
         with patch.object(quick, "socket"), patch.object(quick, "stand", side_effect=ValueError("busy")):
             result = quick.diagnose(args, self.parts, self.entries)
         self.assertEqual(result["status"], "failed")
@@ -260,11 +387,15 @@ class QuickTests(unittest.TestCase):
 
 
 FAKE = r"""
-import json, sys
+import json, os, sys, time
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 def flag(key):
     return sys.argv[sys.argv.index(key) + 1]
+
+assert os.environ["CUDA_VISIBLE_DEVICES"] == EXPECTED_UUID
+assert flag("--device") == "CUDA0"
+print(SERVER_LOG, EXPECTED_UUID, flush=True)
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, obj):
@@ -303,6 +434,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
+            time.sleep(0.1)
             self.wfile.write(PROBE_RESPONSE)
         else:
             self.send_error(404)
