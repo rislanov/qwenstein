@@ -110,7 +110,7 @@ int qw_synthetic_depth(qw_ctx* ctx, uint32_t depth) {
 
 extern "C" QW_API int qw_ubench_qsa_depth(int groups, float* micros) {
     if (!micros || (groups != 2048 && groups != 8192 && groups != 32768 && groups != 65536)) return QW_EINVAL;
-    if (qw_prepare_primary(nullptr) != QW_OK) return QW_ECUDA;
+    if (qw_check_device() != QW_OK) return QW_ECUDA;
     Storage<QvDev> dev;
     Storage<QsaScratch> scratch;
     Storage<QsaColumn> work;

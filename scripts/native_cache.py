@@ -25,7 +25,7 @@ PACKAGE_SOURCES = {
 }
 PACKAGE_SOURCES["GGML-CUDA-MIT.txt"] = "native/third_party/ggml-cuda/LICENSE"
 PACKAGE_SOURCES["START.txt"] = "scripts/windows-quickstart.txt"
-ORIGIN = "windows-x64-msvc-release-avx2-89-real-v1"
+ORIGIN = "windows-x64-msvc-release-avx2-86-real-89-real-v1"
 
 
 def check_environment(env):

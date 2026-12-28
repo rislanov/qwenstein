@@ -80,7 +80,7 @@ __global__ void fused_scores(const float* __restrict__ q, const half* __restrict
     }
 }
 // The number of contiguous FP32 reductions affects rounding. The full tile
-// uses six 293-element spans followed by 290 elements on SM 89.
+// uses six 293-element spans followed by 290 elements on both SM 8.6 and 8.9.
 constexpr int slices(int n) {
     if (n > 192) return 7;
     if (n > 160) return 10;
@@ -137,7 +137,7 @@ __global__ void sum_partials(const float* tmp, float* dst, int n, int count) {
     for (int j = 0; j < count; j++) v = __fadd_rn(v, tmp[j * n * 512 + t]);
     dst[t] = v;
 }
-// Narrow tails use a different FP32 reduction tree on SM 89. Even a
+// Narrow tails keep the same Ada FP32 reduction tree on Ampere. Even a
 // one-ULP difference can exchange groups at the sparse selection boundary.
 __global__ void index_single(const __nv_bfloat16* w, const float* x, float* dst) {
     int col = blockIdx.x * 8 + threadIdx.x / 32, lane = threadIdx.x % 32;

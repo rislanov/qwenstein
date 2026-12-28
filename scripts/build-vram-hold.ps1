@@ -13,7 +13,8 @@ if ($pin.Count -ne 1 -or (Get-FileHash $source).Hash -ne $pin[0].sha256) { throw
 $out = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 Push-Location $out
 try {
-    $flags = @('-arch=sm_89', '-O2', '--cudart=static', $source, '-o', 'vram_hold.exe')
+    $flags = @('-gencode=arch=compute_86,code=sm_86', '-gencode=arch=compute_89,code=sm_89',
+               '-O2', '--cudart=static', $source, '-o', 'vram_hold.exe')
     & $nvcc @flags
     @{
         source = $pin[0].sha256
