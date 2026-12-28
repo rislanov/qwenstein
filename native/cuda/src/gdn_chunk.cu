@@ -38,6 +38,9 @@ struct PrepShared {
     float g[chunk], beta[chunk];
 };
 
+// Both SM 8.6 and 8.9 allow 99 KiB per block with dynamic shared memory opt-in.
+static_assert(sizeof(PrepShared) <= 99 * 1024);
+
 struct Work {
     float* qkvz;
     float* beta_alpha;

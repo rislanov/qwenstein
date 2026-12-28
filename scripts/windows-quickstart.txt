@@ -2,9 +2,14 @@ Qwenstein | Windows x64 | Experimental / Экспериментальная ве
 
 1. Check your PC / Проверьте компьютер / Proverite računar
 
-GPU  GeForce RTX 40 (Ada), 12 GB+ VRAM
+GPU  GeForce RTX 40 (sm_89) / RTX 30 (sm_86), 12 GB+ VRAM
 CPU  x86-64, AVX2, FMA, F16C, BMI1, BMI2
 RAM  64 GB (tested / проверено / testirano)
+
+EN  RTX 30 support is experimental. We need tests on physical cards.
+RU  Поддержка RTX 30 экспериментальная. Нужны тесты на реальных картах.
+SR  Podrška za RTX 30 je eksperimentalna. Potrebni su testovi na fizičkim karticama.
+    https://github.com/rislanov/qwenstein/issues/11
 
 EN  Two logical processors must be available in the primary Windows group.
     Install the Visual C++ x64 runtime and an NVIDIA driver with CUDA 13.1
@@ -39,9 +44,9 @@ SR  Za sledeće korake dovoljan je Windows PowerShell 5.1. Samo opciona skripta
 winget install --id Microsoft.PowerShell --source winget
 https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows
 
-EN  Look for sm_89, about 10240 MiB (10 GiB) free and a CPU placement line.
-RU  Найдите sm_89, около 10240 MiB (10 ГиБ) свободной видеопамяти и строку CPU placement.
-SR  Potražite sm_89, oko 10240 MiB (10 GiB) slobodnog VRAM-a i red CPU placement.
+EN  Look for sm_89 or sm_86, about 10240 MiB (10 GiB) free and a CPU placement line.
+RU  Найдите sm_89 или sm_86, около 10240 MiB (10 ГиБ) свободной видеопамяти и строку CPU placement.
+SR  Potražite sm_89 ili sm_86, oko 10240 MiB (10 GiB) slobodnog VRAM-a i red CPU placement.
 
 .\qwenstein.exe info
 

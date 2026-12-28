@@ -432,6 +432,7 @@ bench/compare/test_binding.py,test_binding.LocalBindingTests.test_runtime_exclud
 bench/compare/test_binding.py,test_binding.LocalBindingTests.test_loaded_backend_requires_registered_path_and_bytes,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_reject_archive,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_tree,0,local,pass,ordinary
+scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_cuda_targets,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_key,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_cache,0,local,pass,ordinary
 scripts/test_windows_build.py,test_windows_build.WindowsBuild.test_package,0,local,pass,ordinary

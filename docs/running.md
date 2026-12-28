@@ -103,7 +103,7 @@ If startup or the first request fails, look for the full error in the server con
 | Symptom | What to check |
 |---|---|
 | A DLL is missing | Keep `target\dist\bin` intact. Check `CUDA_PATH` and rebuild with the [required tools](development.md). |
-| `open device arena: backend status 3` | CUDA failed. Check the driver, GPU name and `sm_89` with `info`. This build targets GeForce RTX 40 cards with at least 12 GB of VRAM. |
+| `Unsupported GPU`, `check CUDA device: backend status 3`, `open device arena: backend status 3` | CUDA failed. Check the driver and run `info`. Expect `sm_89` on RTX 40 or `sm_86` on RTX 30 with the experimental ZIP. Both require at least 12 GB of VRAM. |
 | `CPU pool needs at least two available logical processors` | Allow at least two logical processors in the same primary group. Check the process affinity mask and CPU sets, then run `info` again. |
 | `pin CPU worker` / `pin graph host outside the worker set` | If affinity changed, restart the server. Rebuild the executable and backend DLL together. |
 | `open device arena: backend status 2` | Memory allocation failed. Close other GPU applications and rerun `info`. Aim for about 10 GiB free. If fixed allocation still fails, try the steps below. |

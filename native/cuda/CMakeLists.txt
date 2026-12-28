@@ -15,11 +15,17 @@ target_compile_options(qwenstein_backend PRIVATE "$<$<COMPILE_LANGUAGE:CUDA>:-O3
 set_target_properties(qwenstein_backend PROPERTIES
     CUDA_STANDARD 20
     CUDA_STANDARD_REQUIRED ON
-    CUDA_ARCHITECTURES 89-real
+    CUDA_ARCHITECTURES "86-real;89-real"
     CUDA_RUNTIME_LIBRARY None
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+option(QW_ADA_ONLY "Build the SM 8.9 control for same-revision comparisons" OFF)
+if(QW_ADA_ONLY)
+    set_property(TARGET qwenstein_backend PROPERTY CUDA_ARCHITECTURES 89-real)
+    target_compile_definitions(qwenstein_backend PRIVATE QW_ADA_ONLY)
+endif()
 
 target_sources(qwenstein_backend PRIVATE src/ubench.cu src/ubench_dram.cpp)
 target_compile_features(qwenstein_backend PRIVATE cxx_std_20)

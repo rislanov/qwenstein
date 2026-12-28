@@ -188,6 +188,8 @@ typedef struct {
     float scores[1024];
 } qw_qsa_observation;
 
+// Check the current device before loading the host expert arena.
+QW_API int qw_check_device(void);
 QW_API int qw_open(const qw_config*, qw_ctx**);
 QW_API void qw_close(qw_ctx*);
 // A null context reports the current CUDA device before opening an executor.

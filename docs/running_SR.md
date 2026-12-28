@@ -103,7 +103,7 @@ Ako pokretanje ili prvi zahtev ne uspe, potražite celu poruku o grešci u konzo
 | Simptom | Šta proveriti |
 |---|---|
 | Nedostaje DLL | Držite sve datoteke iz `target\dist\bin` zajedno. Proverite `CUDA_PATH` i ponovite [izgradnju](development_SR.md). |
-| `open device arena: backend status 3` | Greška u radu sa CUDA okruženjem. Komandom `info` proverite upravljački program, naziv kartice i oznaku `sm_89`. Ova verzija zahteva GeForce RTX 40 sa najmanje 12 GB video-memorije. |
+| `Unsupported GPU`, `check CUDA device: backend status 3`, `open device arena: backend status 3` | Greška u radu sa CUDA okruženjem. Proverite drajver i pokrenite `info`. Očekujte `sm_89` za RTX 40 ili `sm_86` za RTX 30 u eksperimentalnoj verziji. Potrebno je najmanje 12 GB video-memorije. |
 | `CPU pool needs at least two available logical processors` | Omogućite procesu da koristi najmanje dva logička procesora u primarnoj grupi. Proverite masku afiniteta i skupove procesora, pa ponovite komandu `info`. |
 | `pin CPU worker` / `pin graph host outside the worker set` | Ako se afinitet promenio, ponovo pokrenite server. Izgradite izvršnu datoteku i DLL pozadinskog sistema zajedno. |
 | `open device arena: backend status 2` | Dodela memorije nije uspela. Zatvorite druge programe koji koriste GPU i ponovo pokrenite `info`. Cilj je oko 10 GiB slobodne video-memorije. Ako u režimu `fixed` i dalje nema dovoljno memorije, pokušajte sledeće korake. |

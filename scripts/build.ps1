@@ -4,7 +4,8 @@ param(
     [string] $NativeCache,
     [string] $CudaToolkit = $env:CUDA_PATH,
     [string] $OutputDirectory = 'target/dist',
-    [ValidateRange(1, 32)] [int] $Jobs = 6
+    [ValidateRange(1, 32)] [int] $Jobs = 6,
+    [switch] $AdaOnly
 )
 
 $PSNativeCommandUseErrorActionPreference = $true
@@ -33,6 +34,7 @@ if ((Test-Path -LiteralPath $bin) -and (Get-ChildItem -LiteralPath $bin -Filter 
     throw 'Legacy cuBLAS binaries in bin. Use a fresh -OutputDirectory.'
 }
 if ($NativeCache) {
+    if ($AdaOnly) { throw 'Build the Ada-only control without -NativeCache.' }
     if (!$clean -or (Get-ChildItem -Force $output)) {
         throw 'Native caching requires a clean checkout and empty output.'
     }
@@ -69,7 +71,7 @@ if ($NativeCache -and (Test-Path -LiteralPath $bundle)) {
     Invoke-Checked cmake @('--build', "$output/avx2", '--parallel', $Jobs)
 
     Invoke-Checked cmake (@('-S', "$repo/native/cuda", '-B', "$output/native") + $configure + @(
-        "-DCUDAToolkit_ROOT=$cuda", "-DCMAKE_CUDA_COMPILER=$nvcc"
+        "-DCUDAToolkit_ROOT=$cuda", "-DCMAKE_CUDA_COMPILER=$nvcc", "-DQW_ADA_ONLY=$($AdaOnly.IsPresent)"
     ))
     Invoke-Checked cmake @('--build', "$output/native", '--parallel', $Jobs)
 

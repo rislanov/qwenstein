@@ -49,6 +49,16 @@ class WindowsBuild(unittest.TestCase):
         with self.assertRaises(ValueError):
             wb.verify(self.out, files)
 
+    def test_cuda_targets(self):
+        targets = ("86", "89")
+        images = [sm + "-real" for sm in targets]
+        cmake = (cache.ROOT / "native/cuda/CMakeLists.txt").read_text(encoding="utf-8")
+        helper = (cache.ROOT / "scripts/build-vram-hold.ps1").read_text(encoding="utf-8")
+        self.assertIn('"' + ";".join(images) + '"', cmake)
+        self.assertIn("-".join(images), cache.ORIGIN)
+        for sm in targets:
+            self.assertIn(f"-gencode=arch=compute_{sm},code=sm_{sm}", helper)
+
     def test_key(self):
         for name in cache.INPUTS:
             path = self.root / name
@@ -139,7 +149,7 @@ class WindowsBuild(unittest.TestCase):
         self.assertIn(r".\qwenstein.exe download-model" + "\n", guide)
         self.assertIn(r".\qwenstein.exe download-model --model-dir $modelDir", guide)
         self.assertEqual(guide.count("if ($LASTEXITCODE -ne 0)"), 2)
-        for step in ("$PSVersionTable.PSVersion", "sm_89", "10240 MiB", "CPU placement",
+        for step in ("$PSVersionTable.PSVersion", "sm_86", "sm_89", "10240 MiB", "CPU placement",
                      r".\qwenstein.exe serve $first $second 8080 131072", "GGUF verification cache hit",
                      "http://127.0.0.1:8080/v1/models", "http://127.0.0.1:8080/v1/chat/completions",
                      "RawContentStream.ToArray()", "$reply.choices[0].message.content", "Ctrl+C"):

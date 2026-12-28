@@ -22,7 +22,7 @@ Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we
 | Component | Required |
 |---|---|
 | OS | Windows x64 |
-| GPU | GeForce RTX 40 series (NVIDIA Ada) with at least 12 GB of VRAM. About 10 GiB must be free after CUDA initialization. RTX 30 and RTX 50 cards are not supported. |
+| GPU | RTX 40 (Ada) or experimental RTX 30 (Ampere), 12 GB or more. About 10 GiB must be free after CUDA initialization. RTX 50 is unsupported. |
 | CPU | x86-64 with AVX2, FMA, F16C, BMI1 and BMI2. At least two logical processors must be available in the primary Windows processor group. |
 | RAM | Tested with 64 GB only. The prompt cache can use up to 16 GiB of RAM. |
 | Disk | 35.2 GB for the model, plus build space. The disk cache limit is the smaller of 32 GiB and 10% of free space at startup. |
@@ -54,7 +54,11 @@ For the **Windows ZIP**, install the [Visual C++ x64 runtime](https://aka.ms/vc1
 
 Use **PowerShell 7.4 or later** for these steps. Check the current shell with `$PSVersionTable.PSVersion`. If it shows an older version such as 5.1, run `winget install --id Microsoft.PowerShell --source winget` or use [Microsoft’s installer](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows). Open a new terminal, start `pwsh` and check the version again.
 
-Save `qwenstein-0.1.0-windows-x64-cuda13.zip` and `SHA256SUMS` from [v0.1.0](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0) in an empty folder. Keep both original filenames. If your browser adds `(1)`, remove that suffix. Run these commands in that folder.
+**Testing RTX 30?** Use the [experimental ZIP](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0-sm86.1) and its own `SHA256SUMS` instead of v0.1.0. The filenames are the same. Physical RTX 30 validation is pending. Please report results in [#11](https://github.com/rislanov/qwenstein/issues/11).
+
+**RTX 40** users can use [v0.1.0](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0) or test the experimental ZIP.
+
+Save `qwenstein-0.1.0-windows-x64-cuda13.zip` and `SHA256SUMS` from the same release in an empty folder. Keep both original filenames. If your browser adds `(1)`, remove that suffix. Run these commands in that folder.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -89,7 +93,7 @@ Check the GPU and available VRAM.
 & $exe info
 ```
 
-Look for `sm_89`, about 10 GiB (10,240 MiB) free and a `CPU placement` line. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
+Look for `sm_89` (RTX 40) or `sm_86` (experimental RTX 30), about 10 GiB (10,240 MiB) free and a `CPU placement` line. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
 
 ### 2. Choose the model folder and start the server
 
