@@ -1,0 +1,6 @@
+﻿quick,full,rows,full_rows,missing,duplicates,any_diff,first,kld,top1,top5,margin,max_abs_kld,quick_hits,full_subset_hits,subset_top1
+quickc,fullc,5952,43776,0,0,0,,0,0,0,0,0.0,5598,5598,0.9405241935483871
+quickq,fullq,5952,43776,0,0,0,,0,0,0,0,0.0,5598,5598,0.9405241935483871
+reg/quick-4096,fullq,5952,43776,0,0,0,,0,0,0,0,0.0,5598,5598,0.9405241935483871
+clipquick,clipfull,5952,43776,0,0,0,,0,0,0,0,0.0,5550,5550,0.9324596774193549
+clifquick,cliffull,5952,43776,0,0,0,,0,0,0,0,0.0,5561,5561,0.9343077956989247

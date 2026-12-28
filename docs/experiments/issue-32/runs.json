@@ -1,0 +1,429 @@
+{
+  "quickc": {
+    "command": "qwenstein-tests.exe runtime::kld::server_quick_4k --exact --ignored --nocapture --test-threads=1",
+    "exit": 0,
+    "lines": [
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"standard\",\"level\":\"primary\",\"reason\":\"primary-admitted\",\"primary_free_bytes\":10998136832,\"wddm_reserve_bytes\":335544320,\"selected_free_bytes\":10998136832,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":0}",
+      "Tier B PASS (quick, 5952 positions) — report.json",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 220 filtered out; finished in 83.17s",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.056263957816150775,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.1077208079823255,
+        2.806576524404006
+      ],
+      "p999": [
+        3.6041151929532096,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.016615890218904035,
+        0.043636528633170926
+      ],
+      "sets.prose_ru.mean": [
+        0.04842948856003431,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.23062031098070357,
+        0.7737918652649354
+      ],
+      "late": [
+        0.01637313739331027,
+        0.19975696402934612
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  },
+  "quickq": {
+    "command": "qwenstein-tests.exe runtime::kld::server_quick_4k --exact --ignored --nocapture --test-threads=1",
+    "exit": 0,
+    "lines": [
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"standard\",\"level\":\"primary\",\"reason\":\"primary-admitted\",\"primary_free_bytes\":10998136832,\"wddm_reserve_bytes\":335544320,\"selected_free_bytes\":10998136832,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":0}",
+      "Tier B PASS (quick, 5952 positions) — report.json",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 221 filtered out; finished in 83.84s",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.056263957816150775,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.1077208079823255,
+        2.806576524404006
+      ],
+      "p999": [
+        3.6041151929532096,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.016615890218904035,
+        0.043636528633170926
+      ],
+      "sets.prose_ru.mean": [
+        0.04842948856003431,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.23062031098070357,
+        0.7737918652649354
+      ],
+      "late": [
+        0.01637313739331027,
+        0.19975696402934612
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  },
+  "reg/quick-4096": {
+    "command": "qwenstein-tests.exe runtime::kld::server_quick_4k --exact --ignored --nocapture --test-threads=1",
+    "exit": 0,
+    "lines": [
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"standard\",\"level\":\"primary\",\"reason\":\"primary-admitted\",\"primary_free_bytes\":10998136832,\"wddm_reserve_bytes\":335544320,\"selected_free_bytes\":10998136832,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":0}",
+      "Tier B PASS (quick, 5952 positions) — report.json",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 221 filtered out; finished in 83.45s",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.056263957816150775,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.1077208079823255,
+        2.806576524404006
+      ],
+      "p999": [
+        3.6041151929532096,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.016615890218904035,
+        0.043636528633170926
+      ],
+      "sets.prose_ru.mean": [
+        0.04842948856003431,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.23062031098070357,
+        0.7737918652649354
+      ],
+      "late": [
+        0.01637313739331027,
+        0.19975696402934612
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  },
+  "fullc": {
+    "command": "qwenstein.exe kld GGUF1 GGUF2 --ref REF --corpus CORPUS --mode decode --set full --profile-file default.qprof --adapt 0",
+    "exit": 0,
+    "lines": [
+      "CPU placement: group=0 workers=6 logical=[0, 2, 4, 6, 8, 10] host=12",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":0}",
+      "Tier B PASS (full, 43776 positions) — report.json",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.06580164420366465,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.2618853705847122,
+        2.806576524404006
+      ],
+      "p999": [
+        4.164252193369518,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.014841350600807372,
+        0.043636528633170926
+      ],
+      "sets.mixed4k.mean": [
+        0.08969081085814999,
+        0.2796396765000655
+      ],
+      "sets.prose_en.mean": [
+        0.03398024239388688,
+        0.10136446248737906
+      ],
+      "sets.prose_ru.mean": [
+        0.046774102257323244,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.23034932114294596,
+        0.7737918652649354
+      ],
+      "late": [
+        0.03090024440403122,
+        0.1395926706615155
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  },
+  "fullq": {
+    "command": "qwenstein.exe kld GGUF1 GGUF2 --ref REF --corpus CORPUS --mode decode --set full --profile-file default.qprof --adapt 0",
+    "exit": 0,
+    "lines": [
+      "CPU placement: group=0 workers=6 logical=[0, 2, 4, 6, 8, 10] host=12",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":0}",
+      "Tier B PASS (full, 43776 positions) — report.json",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.06580164420366465,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.2618853705847122,
+        2.806576524404006
+      ],
+      "p999": [
+        4.164252193369518,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.014841350600807372,
+        0.043636528633170926
+      ],
+      "sets.mixed4k.mean": [
+        0.08969081085814999,
+        0.2796396765000655
+      ],
+      "sets.prose_en.mean": [
+        0.03398024239388688,
+        0.10136446248737906
+      ],
+      "sets.prose_ru.mean": [
+        0.046774102257323244,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.23034932114294596,
+        0.7737918652649354
+      ],
+      "late": [
+        0.03090024440403122,
+        0.1395926706615155
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  },
+  "clipquick": {
+    "command": "qwenstein.exe kld GGUF1 GGUF2 --ref REF --corpus CORPUS --mode decode --set quick --profile-file default.qprof --adapt 0",
+    "exit": 1,
+    "lines": [
+      "CPU placement: group=0 workers=6 logical=[0, 2, 4, 6, 8, 10] host=12",
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"8gb\",\"level\":\"primary\",\"reason\":\"primary-admitted\",\"primary_free_bytes\":6979321856,\"wddm_reserve_bytes\":402653184,\"selected_free_bytes\":6979321856,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":2156}",
+      "Tier B FAIL (quick, 5952 positions) — report.json",
+      "qwenstein: Tier B limits exceeded",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.058365032192911864,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.142702810898618,
+        2.806576524404006
+      ],
+      "p999": [
+        3.3337038038093856,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.016854663449343655,
+        0.043636528633170926
+      ],
+      "sets.prose_ru.mean": [
+        0.048211573808690254,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.24286203930011993,
+        0.7737918652649354
+      ],
+      "late": [
+        0.016422509584395697,
+        0.2070379569849455
+      ]
+    },
+    "top1_shortfall": 0.0003829760894170642,
+    "baseline_top1_shortfall": 0.005672449773627575,
+    "conf2_floor": 0.9920492794049279
+  },
+  "clipfull": {
+    "command": "qwenstein.exe kld GGUF1 GGUF2 --ref REF --corpus CORPUS --mode decode --set full --profile-file default.qprof --adapt 0",
+    "exit": 0,
+    "lines": [
+      "CPU placement: group=0 workers=6 logical=[0, 2, 4, 6, 8, 10] host=12",
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"8gb\",\"level\":\"primary\",\"reason\":\"primary-admitted\",\"primary_free_bytes\":6979321856,\"wddm_reserve_bytes\":402653184,\"selected_free_bytes\":6979321856,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":2156}",
+      "Tier B PASS (full, 43776 positions) — report.json",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.06694642381224444,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.287513565754315,
+        2.806576524404006
+      ],
+      "p999": [
+        4.168404279145728,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.014770701289159707,
+        0.043636528633170926
+      ],
+      "sets.mixed4k.mean": [
+        0.0891681355843297,
+        0.2796396765000655
+      ],
+      "sets.prose_en.mean": [
+        0.03515510866695645,
+        0.10136446248737906
+      ],
+      "sets.prose_ru.mean": [
+        0.04910043000216085,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.2423905779218138,
+        0.7737918652649354
+      ],
+      "late": [
+        0.03217769189058518,
+        0.14489796468423594
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  },
+  "clifquick": {
+    "command": "qwenstein.exe kld GGUF1 GGUF2 --ref REF --corpus CORPUS --mode decode --set quick --profile-file default.qprof --adapt 0",
+    "exit": 0,
+    "lines": [
+      "CPU placement: group=0 workers=6 logical=[0, 2, 4, 6, 8, 10] host=12",
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"8gb\",\"level\":\"fallback\",\"reason\":\"forced-fallback\",\"primary_free_bytes\":6979321856,\"wddm_reserve_bytes\":402653184,\"selected_free_bytes\":6442450944,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":2429}",
+      "Tier B PASS (quick, 5952 positions) — report.json",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.05878289679346695,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.1704538110856537,
+        2.806576524404006
+      ],
+      "p999": [
+        3.8969758336795013,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.016075330344071246,
+        0.043636528633170926
+      ],
+      "sets.prose_ru.mean": [
+        0.04766059334440054,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.24927697932999535,
+        0.7737918652649354
+      ],
+      "late": [
+        0.01595102837621295,
+        0.2105719886508471
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0.003824331494057698,
+    "conf2_floor": 0.9920492794049279
+  },
+  "cliffull": {
+    "command": "qwenstein.exe kld GGUF1 GGUF2 --ref REF --corpus CORPUS --mode decode --set full --profile-file default.qprof --adapt 0",
+    "exit": 0,
+    "lines": [
+      "CPU placement: group=0 workers=6 logical=[0, 2, 4, 6, 8, 10] host=12",
+      "fixed geometry {\"mode\":\"fixed\",\"profile\":\"8gb\",\"level\":\"fallback\",\"reason\":\"forced-fallback\",\"primary_free_bytes\":6979321856,\"wddm_reserve_bytes\":402653184,\"selected_free_bytes\":6442450944,\"actual_free_bytes\":11429478400}",
+      "expert budget: {\"capacity\":4096,\"profile_slots\":3642,\"removed_slots\":2429}",
+      "Tier B PASS (full, 43776 positions) — report.json",
+      "CPU calibration: workers=6"
+    ],
+    "checks": {
+      "mean": [
+        0.06569524562787112,
+        0.13910756748613745
+      ],
+      "p99": [
+        1.2481846447895597,
+        2.806576524404006
+      ],
+      "p999": [
+        4.217637229209362,
+        8.491813892284181
+      ],
+      "sets.code.mean": [
+        0.01434194928963497,
+        0.043636528633170926
+      ],
+      "sets.mixed4k.mean": [
+        0.08961878796245841,
+        0.2796396765000655
+      ],
+      "sets.prose_en.mean": [
+        0.033692631269119165,
+        0.10136446248737906
+      ],
+      "sets.prose_ru.mean": [
+        0.047678249250398715,
+        0.14582301470104275
+      ],
+      "sets.tools.mean": [
+        0.23091982317942067,
+        0.7737918652649354
+      ],
+      "late": [
+        0.03047241289672513,
+        0.13937860392074258
+      ]
+    },
+    "top1_shortfall": 0,
+    "baseline_top1_shortfall": 0,
+    "conf2_floor": 0.9920492794049279
+  }
+}
