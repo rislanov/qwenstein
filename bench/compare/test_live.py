@@ -90,7 +90,8 @@ project = Path.cwd()
 history = sys.stdin.buffer.read().decode()
 messages = [{"role":"user","content":history+sys.argv[-1]}]
 def request():
-    data = json.dumps(dict(messages=messages, model='qwen4-local', tools=[dict(type="function",function=dict(name=n)) for n in ("read","shell","edit")], stream=True)).encode()
+    data = json.dumps(dict(messages=messages, model='qwen4-local', tools=[dict(type="function",function=dict(name=n)) for n in ("read","shell","edit")],
+                          stream=True, stream_options=dict(include_usage=True), max_tokens=4096)).encode()
     with urlopen(Request(sys.argv[1], data)) as response:
         response.read()
 def action(tool, args, is_error=False):
@@ -123,6 +124,7 @@ if sys.argv[2] != 'mock':
             self.assertFalse(config["compaction"]["auto"])
             model = config["providers"]["qwenstein"]["models"]["qwen4-local"]
             self.assertEqual(model["limit"]["context"], capacity)
+            self.assertIs(model['body']['stream_options']['include_usage'], True)
             address = f'http://127.0.0.1:{port}/v1/chat/completions'
             return [str(fake), address, mode, correct], env
         with patch.object(live.clients, 'configure', fixture_cli):
@@ -138,7 +140,7 @@ if sys.argv[2] != 'mock':
                 calls = [dict(index=i, id=str(i), function=dict(name=name, arguments='{}'))
                          for i, name in enumerate(('read','shell','edit','shell'))]
                 choice = dict(delta=dict(tool_calls=calls), finish_reason='tool_calls')
-                first = [b'data: ' + json.dumps(dict(choices=[choice])).encode() + b'\n',
+                first = [b'data: ' + json.dumps(dict(choices=[choice], usage=dict(completion_tokens=128))).encode() + b'\n',
                          b'\n', b'data: [DONE]\n', b'\n']
                 replies = [first, live.mock_lines()]
                 with (patch.object(live, 'mock_lines', side_effect=replies),

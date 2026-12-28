@@ -64,6 +64,26 @@ def inject_rules(history, capacity):
             + history[mid:] + f'\nallocator.log: sentinel demand -1 requests {sentinel} pages subject to budget.\n')
 
 
+def editable(task):
+    return ('solution.py', 'remaining.py') if task == 'multi' else ('solution.py',)
+
+
+def multi_check(cases, *, visible):
+    # Use the same restricted checker for both entry points. Hash both files in
+    # receipt order, with a separator forbidden in Python source.
+    setup, test = CHECK.split('tree = ', 1)
+    setup += 'other = Path("remaining.py").read_bytes()\n'
+    test = 'tree = ' + test
+    remaining = [(n, f, f - allocated) for n, f, allocated in cases]
+    checks = (test.replace('CASES', repr(cases)) + 'first = passed\nsource = other\n'
+              + test.replace('CASES', repr(remaining)).replace("'blocks'", "'remaining'")
+              + 'passed &= first\n')
+    setup += 'both = source + bytes(1) + other\npassed = False\ntry:\n'
+    checks = indent(checks, '    ') + 'except (Exception, SystemExit):\n    passed = False\n'
+    checks += 'print("PASS" if passed else "FAIL")\n'
+    return setup + checks + ('source = both\n' + RECEIPT if visible else 'sys.exit(int(not passed))')
+
+
 def fixture(task, capacity):
     size, reserve, sentinel = params(capacity) if task == 'repo' else (16, 0, 0)
     docs = ('Return allocated page count for integer token demand and nonnegative free pages. '
@@ -80,6 +100,14 @@ def fixture(task, capacity):
     hidden = [(n, f, min(max(0, f-reserve), sentinel if n == -1 else
                          max(0, -(-n // size)))) for n in (-50, -1, 0, 1, 16, 17, 32, 33, 201, 1024)
               for f in (0, reserve, reserve+1, 10, 100)]
+    if task == 'multi':
+        docs += (' Also fix remaining(tokens, free) in remaining.py to independently return the '
+                 'number of free pages left after allocation. Do not import either file.')
+        return ({'solution.py': initial, 'README.txt': docs, 'check.py': multi_check(public, visible=True),
+                 'remaining.py': 'def remaining(tokens, free):\n    return free\n'},
+                {'solution.py': correct, 'remaining.py': 'def remaining(tokens, free):\n'
+                 '    return free - min(free, max(0, (tokens + 15) // 16))\n'},
+                multi_check(hidden, visible=False))
     log = ('import sys\nif sys.argv[1:] == ["log"]:\n    for i in range(400): print("build", i, "page allocator OK")\n'
            '    print("FINAL FAIL: exact-page token batches overallocated")\n') if task == 'log' else ''
     setup, test = CHECK.split('tree = ', 1)
@@ -142,12 +170,24 @@ def recorder(out, upstream, deadline, history, expected, task_marker=None):
                     row['unsupported'] = 'client did not retain full history'
                 if index == 1 and expected and expected != row['body_sha256']:
                     row['invalid'] = 'first request differs from registration'
+                if task_marker and (body.get('stream_options') or {}).get('include_usage') is not True:
+                    row['invalid'] = 'expected stream_options.include_usage'
+                limits = [k for k in ('max_tokens', 'max_completion_tokens') if k in body]
+                if task_marker and any(type(body[k]) is not int or body[k] < 1 for k in limits):
+                    row['invalid'] = 'invalid generation limit'
+                    return self.send_error(400, 'input rejected')
+                prior = turns[:index-1]
+                if task_marker and any(t['completion_tokens'] is None for t in prior):
+                    row['unsupported'] = 'cannot bound generation without prior usage'
+                remaining = 8192 - sum(t['completion_tokens'] or 0 for t in prior)
+                if (sum(len(m.get('tool_calls') or []) for m in messages) > 24 or index > 16
+                    or max(body.get(k, 0) for k in ('max_tokens', 'max_completion_tokens')) > 4096
+                    or remaining <= 0):
+                    row.update(limit=True, completion_tokens=0, prompt_tokens=0, cached_tokens=0)
+                    return self.send_error(400, 'agent limit exceeded')
                 if (row.get('unsupported') or row.get('invalid') or self.path != '/v1/chat/completions'
                     or body['model'] != clients.MODEL or not body.get('stream') or not body.get('tools')
-                    or sum(len(m.get('tool_calls') or []) for m in messages) > 24
-                    or index > 16 or monotonic() >= deadline
-                    or max(body.get(k, 0) for k in ('max_tokens', 'max_completion_tokens')) > 4096
-                    or sum(t['completion_tokens'] or 0 for t in turns) >= 8192):
+                    or monotonic() >= deadline):
                     return self.send_error(400, 'input rejected')
                 if upstream is None:
                     lines = mock_lines()
@@ -155,6 +195,11 @@ def recorder(out, upstream, deadline, history, expected, task_marker=None):
                 else:
                     connection = http.client.HTTPConnection('127.0.0.1', upstream, timeout=deadline-monotonic())
                     headers = {k: self.headers[k] for k in ('Content-Type', 'X-Qwenstein-Session') if k in self.headers}
+                    if task_marker and (not limits or any(body[k] > remaining for k in limits)):
+                        for key in limits or ['max_tokens']:
+                            body[key] = min(4096, remaining, body.get(key, 4096))
+                        raw = replay._encode(body)
+                        (out / f'{index:02}.forwarded').write_bytes(raw)
                     connection.request('POST', self.path, raw, headers)
                     lines = connection.getresponse()
                     status = lines.status
@@ -194,31 +239,33 @@ def text_parts(content):
 
 
 def audit(project, snapshot, checks, actions, task, original=None):
-    edited = project / 'solution.py'
+    names = editable(task)
     if ({f.name for f in project.iterdir()} != set(snapshot)
         or any(f.is_symlink() or not f.is_file() or
-               (f != edited and f.read_bytes() != snapshot[f.name]) for f in project.iterdir())):
+               (f.name not in names and f.read_bytes() != snapshot[f.name]) for f in project.iterdir())):
         return 'protected test or project changed'
     if len(actions) > 24:
         return 'tool limit exceeded'
-    initial = clients.digest(snapshot['solution.py'])
-    final = clients.digest(edited.read_bytes())
+    initial = clients.digest(bytes(1).join(snapshot[name] for name in names))
+    final = clients.digest(bytes(1).join((project / name).read_bytes() for name in names))
     project = original or project
-    edited = project / "solution.py"
-    read = failed = modified = passed = False
+    read, modified = set(), set()
+    failed = passed = False
     receipts = list(checks)
     for action in actions:
         name, args = action['name'], action['input'] or {}
         path = (project / (args.get('path') or args.get('filePath') or '')).resolve()
         success = action['status'] == 'completed'
-        if name == 'read' and path.parent == project and path.name in ('solution.py', 'README.txt', 'check.py'):
-            read |= success and path == edited
-        elif name in ('edit', 'write') and path == edited:
+        if name == 'read' and path.parent == project and path.name in (*names, 'README.txt', 'check.py'):
+            if success:
+                read.add(path.name)
+        elif name in ('edit', 'write') and path.parent == project and path.name in names:
             if not success:
                 continue
-            if not (read and failed):
+            if not (path.name in read and failed):
                 return 'missing source read or failing test before edit'
-            modified, passed = True, False
+            modified.add(path.name)
+            passed = False
         elif name == 'shell' and receipts:
             row = receipts.pop(0)
             command = 'python -B check.py' + (' log' if row['log'] else '')
@@ -232,7 +279,7 @@ def audit(project, snapshot, checks, actions, task, original=None):
             if row['elapsed_s'] > 15 or duration is not None and duration > 15000:
                 return 'command timeout'
             failed |= not row['passed'] and row['sha256'] == initial and row['log'] == (task == 'log')
-            passed = success and modified and row['passed'] and row['sha256'] == final and not row['log']
+            passed = success and modified == set(names) and row['passed'] and row['sha256'] == final and not row['log']
         else:
             return 'unexpected tool or missing check receipt'
     if not passed or receipts or initial == final:
@@ -253,11 +300,12 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
     result = dict(mock=port is None, turns=[])
 
     def finish(status, reason):
-        return dict(result, status=status, reason=reason)
+        result.update(status=status, reason=reason)
+        return result
 
     if monotonic() >= deadline:
         return finish('FAIL', 'deadline exceeded')
-    if client != 'opencode' or task not in ('repair', 'repo', 'log'):
+    if client != 'opencode' or task not in ('repair', 'repo', 'log', 'multi'):
         return finish('UNSUPPORTED', 'unknown client or task')
     if (task == 'repo') != bool(history):
         return finish('INVALID', 'only repo requires history')
@@ -283,12 +331,15 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
             flags, env = clients.configure(scratch, project, proxy, capacity)
             snapshot = {path.name: path.read_bytes() for path in project.iterdir()}
             result['fixture_sha256'] = {name: clients.digest(data) for name, data in snapshot.items()}
-            prompt = (marker + ' Read solution.py and README.txt with file tools, run exactly '
+            targets = ' and '.join(editable(task))
+            prompt = (marker + f' Read {targets} and README.txt with file tools, run exactly '
                       + ('`python -B check.py log` and inspect the final failure' if task == 'log'
                          else '`python -B check.py` to reproduce')
-                      + ' BEFORE editing. Edit only solution.py then run exactly `python -B check.py` until it passes. '
+                      + f' BEFORE editing. Edit only {targets} then run exactly `python -B check.py` until it passes. '
                       'Commands run in the project directory. No prefixes or other commands. '
                       'Keep a single Python function with comparisons, +/- , // and min/max only.')
+            if task == 'multi':
+                prompt = prompt.replace('single Python function', 'single Python function per file')
             command = [str(executable), *flags, '--', prompt]
             result['command'] = command
             started = monotonic()
@@ -301,13 +352,21 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
                                          stdout=stdout, stderr=stderr)
                 try:
                     child.wait(timeout=max(0, deadline-monotonic()-(3 if port else 0)))
-                except subprocess.TimeoutExpired:
-                    if os.name == 'nt':
-                        subprocess.run(['taskkill', '/pid', str(child.pid), '/T', '/F'],
-                                       capture_output=True, timeout=5)
-                    if child.poll() is None:
-                        child.kill()
-                    child.wait(timeout=5)
+                except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+                    try:
+                        if os.name == 'nt':
+                            subprocess.run(['taskkill', '/pid', str(child.pid), '/T', '/F'],
+                                           capture_output=True, timeout=5, check=True)
+                    except (OSError, subprocess.SubprocessError):
+                        result['cleanup_error'] = True
+                    try:
+                        if child.poll() is None:
+                            child.kill()
+                        child.wait(timeout=5)
+                    except (OSError, subprocess.SubprocessError):
+                        result['cleanup_error'] = True
+                    if isinstance(error, KeyboardInterrupt):
+                        raise
                     return finish('FAIL', 'client deadline exceeded')
                 finally:
                     result.update(exit=child.returncode, client_elapsed_s=monotonic()-started)
@@ -316,6 +375,8 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
                 return finish('UNSUPPORTED', row['unsupported'])
             if row.get('invalid'):
                 return finish('INVALID', row['invalid'])
+            if row.get('limit') or row['finish_reason'] == 'length':
+                return finish('FAIL', 'agent limit exceeded')
         if not turns or child.returncode:
             return finish('FAIL', 'client error or no request')
         if any(t.get('status') != 200 or t.get('error') or not t.get('done')
@@ -342,9 +403,10 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
         issue = audit(project, snapshot, checks, events['actions'], task)
         if issue:
             return finish('FAIL', issue)
-        source = (project / 'solution.py').read_text(encoding='utf-8')
-        (out / 'solution.diff').write_text(''.join(unified_diff(files['solution.py'].splitlines(True),
-            source.splitlines(True), 'before', 'after')), encoding='utf-8')
+        for name in editable(task):
+            source = (project / name).read_text(encoding='utf-8')
+            diff = unified_diff(files[name].splitlines(True), source.splitlines(True), 'before', 'after')
+            (out / Path(name).with_suffix('.diff')).write_text(''.join(diff), encoding='utf-8')
         start = monotonic()
         with (out / 'external.log').open('xb') as log:
             proc = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', hidden], cwd=project,
@@ -353,12 +415,21 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
         result.update(external_test_exit=proc.returncode, external_elapsed_s=monotonic()-start)
         if monotonic() > deadline:
             return finish('FAIL', 'deadline exceeded')
-        if proc.returncode == 1 and (out / 'external.log').read_bytes().splitlines()[-1:] == [b'FAIL']:
+        if proc.returncode == 1:
             return finish('FAIL', 'incorrect solution')
         if proc.returncode:
             return finish('FAIL', 'external test failed or timed out')
         return finish('PASS', 'verified repair')
+    except KeyboardInterrupt:
+        result['interrupted'] = True
+        return finish('FAIL', 'interrupted')
+    except subprocess.TimeoutExpired:
+        result['timeout'] = True
+        return finish('FAIL', 'deadline exceeded')
     except (OSError, subprocess.SubprocessError, UnicodeError, ValueError, KeyError, TypeError) as exc:
         return finish('FAIL', str(exc))
     finally:
-        scratch.rename(out / 'scratch')
+        try:
+            scratch.rename(out / 'scratch')
+        except OSError:
+            result['cleanup_error'] = True

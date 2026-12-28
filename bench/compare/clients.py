@@ -44,6 +44,9 @@ def configure(out, project, port, capacity):
                      ("read", "check.py", "allow"), ("edit", "solution.py", "allow"),
                      ("shell", "python -B check.py", "allow"),
                      ("shell", "python -B check.py log", "allow")]]
+    if (project / "remaining.py").is_file():
+        permission.extend(dict(action=action, resource="remaining.py", effect="allow")
+                          for action in ("read", "edit"))
     config = project / "opencode.jsonc"
     dump(config, {"model": f"qwenstein/{MODEL}", "autoupdate": False, "share": "disabled",
                   "compaction": {"auto": False, "background": False},
@@ -54,6 +57,7 @@ def configure(out, project, port, capacity):
                       "models": {MODEL: {"name": MODEL, "limit": {"context": capacity, "output": TOKEN_LIMIT},
                                        "compatibility": {"maxTokensField": "max_tokens"},
                                        "body": {"temperature": 0,
+                                                "stream_options": {"include_usage": True},
                                                 "chat_template_kwargs": {"enable_thinking": False}}}}}},
                   "permissions": permission})
     env["OPENCODE_CONFIG"] = str(config)

@@ -158,6 +158,9 @@ def _consume(events, row, body, following, start):
                next_assistant_match=_matches(body["messages"], following, content, tools))
     counts = dict(prompt_tokens=usage.get("prompt_tokens"), completion_tokens=usage.get("completion_tokens"),
                   cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens"))
+    details = usage.get("prompt_tokens_details") or {}
+    if "replayed_tokens" in details:
+        counts["replayed_tokens"] = details["replayed_tokens"]
     if any(type(n) is not int or n < 0 for n in counts.values() if n is not None):
         raise ValueError("invalid usage")
     row.update(counts)
