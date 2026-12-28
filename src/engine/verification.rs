@@ -14,6 +14,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[path = "download.rs"]
+mod downloader;
+pub use downloader::download_model;
+
 #[cfg(test)]
 #[path = "verification_tests.rs"]
 mod tests;

@@ -142,12 +142,17 @@ class WindowsBuild(unittest.TestCase):
         choices = [line for line in guide.splitlines() if line.startswith("$modelDir = ")]
         self.assertEqual(len(choices), 3)
         self.assertTrue(choices[0].startswith("$modelDir = '"))
-        self.assertEqual(choices[1], r"$modelDir = .\scripts\download-model.ps1")
-        self.assertTrue(choices[2].startswith(choices[1] + " -ModelDir "))
+        self.assertNotIn("download-model.ps1", "\n".join(choices))
+        first = next(f for f in lock["files"] if f["purpose"] == "GGUF weights")
+        folder = "..\\" + str(Path(first["path"]).parent).replace("/", "\\")
+        self.assertEqual(choices[1], f"$modelDir = '{folder}'")
+        self.assertIn(r".\qwenstein.exe download-model" + "\n", guide)
+        self.assertIn(r".\qwenstein.exe download-model --model-dir $modelDir", guide)
+        self.assertEqual(guide.count("if ($LASTEXITCODE -ne 0)"), 2)
         for step in ("$PSVersionTable.PSVersion", "sm_86", "sm_89", "10240 MiB", "CPU placement",
                      r".\qwenstein.exe serve $first $second 8080 131072", "GGUF verification cache hit",
                      "http://127.0.0.1:8080/v1/models", "http://127.0.0.1:8080/v1/chat/completions",
-                     "$reply.choices[0].message.content", "Ctrl+C"):
+                     "RawContentStream.ToArray()", "$reply.choices[0].message.content", "Ctrl+C"):
             self.assertIn(step, guide)
 
     def test_package(self):

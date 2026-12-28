@@ -17,6 +17,7 @@ const MEM_RELEASE: u32 = 0x8000;
 const PAGE_READWRITE: u32 = 0x04;
 const GENERIC_READ: u32 = 0x8000_0000;
 const FILE_SHARE_READ: u32 = 1;
+pub(super) const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FILE_FLAG_NO_BUFFERING: u32 = 0x2000_0000;
 const FILE_ID_INFO: u32 = 18;
 
@@ -232,7 +233,7 @@ struct StandardInfo {
     directory: u8,
 }
 
-fn check_part(file: &File) -> io::Result<()> {
+pub(super) fn check_part(file: &File) -> io::Result<()> {
     let mut info = StandardInfo::default();
     if unsafe {
         GetFileInformationByHandleEx(
@@ -252,7 +253,6 @@ fn check_part(file: &File) -> io::Result<()> {
 }
 
 pub(super) fn open_part(path: &Path) -> io::Result<File> {
-    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     const DELETE: u32 = 0x10000;
     {
         let writer = File::options()

@@ -350,3 +350,87 @@ fn reject_lengths_before_hashing() {
     assert!(!receipt.exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn native_downloader() {
+    if std::env::var_os("QW_DOWNLOAD_TEST").is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("QW_DOWNLOAD_TEST", "1")
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
+        return;
+    }
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = std::env::temp_dir().join(format!("gguf загрузка {}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let paths = [dir.join("a.gguf"), dir.join("b.gguf")];
+    let parts = [dir.join("a.gguf.part"), dir.join("b.gguf.part")];
+    let cache = dir.join("verified.json");
+    let sha = format!("{:x}", Sha256::digest(b"abc"));
+    let pins = [(3, sha.as_str()); 2];
+    let offline = || {
+        downloader::prepare(&dir, &paths, pins, Some(&cache), |_, _, _| {
+            panic!("unexpected transfer")
+        })
+    };
+
+    let lock = File::options()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(dir.join(".qwenstein-download.lock"))
+        .unwrap();
+    assert!(offline().is_err());
+    drop(lock);
+    fs::write(&paths[1], b"x").unwrap();
+    fs::write(&cache, b"old").unwrap();
+    assert!(offline().is_err() && !cache.exists());
+    fs::remove_file(&paths[1]).unwrap();
+    fs::write(&parts[1], b"oversize").unwrap();
+    assert!(offline().is_err());
+    fs::remove_file(&parts[1]).unwrap();
+    let other = dir.join("unrelated");
+    fs::write(&other, b"a").unwrap();
+    fs::hard_link(&other, &parts[1]).unwrap();
+    assert!(offline().is_err());
+    assert_eq!(fs::read(&other).unwrap(), b"a");
+    fs::remove_file(&parts[1]).unwrap();
+
+    let interrupted = downloader::prepare(&dir, &paths, pins, Some(&cache), |i, file, offset| {
+        assert_eq!(offset, 0);
+        if i == 0 {
+            return file.write_all(b"abc");
+        }
+        file.write_all(b"a")?;
+        Err(io::Error::other("interrupted"))
+    });
+    assert!(interrupted.unwrap_err().to_string().contains("interrupted"));
+    assert!(paths.iter().all(|p| !p.exists()));
+    assert_eq!(fs::read(&parts[1]).unwrap(), b"a");
+    downloader::prepare(&dir, &paths, pins, Some(&cache), |i, file, offset| {
+        assert_eq!((i, offset), (1, 1));
+        file.write_all(b"bc")
+    })
+    .unwrap();
+    assert!(paths.iter().all(|p| fs::read(p).unwrap() == b"abc"));
+    assert!(parts.iter().all(|p| !p.exists()));
+    offline().unwrap();
+    fs::rename(&paths[0], &parts[0]).unwrap();
+    fs::write(&parts[0], b"bad").unwrap();
+    assert!(offline().is_err() && !paths[0].exists());
+    assert_eq!(fs::read(&paths[1]).unwrap(), b"abc");
+    fs::write(&parts[0], b"abc").unwrap();
+    offline().unwrap();
+    for i in 0..2 {
+        fs::rename(&paths[i], &parts[i]).unwrap();
+    }
+    offline().unwrap();
+    assert!(paths.iter().all(|p| fs::read(p).unwrap() == b"abc"));
+    assert!(parts.iter().all(|p| !p.exists()));
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -23,7 +23,7 @@ SR  U primarnoj grupi u sistemu Windows moraju biti dostupna dva logička proces
 
 Visual C++ x64  https://aka.ms/vc14/vc_redist.x64.exe
 
-2. PowerShell 7.4+
+2. Windows PowerShell 5.1 / PowerShell 7.4+
 
 EN  Open PowerShell in the extracted folder containing qwenstein.exe.
 RU  Откройте PowerShell в распакованной папке с qwenstein.exe.
@@ -31,13 +31,15 @@ SR  Otvorite PowerShell u raspakovanom direktorijumu sa datotekom qwenstein.exe.
 
 $PSVersionTable.PSVersion
 
-EN  Below 7.4 (e.g. 5.1)? Use winget or the Microsoft installer below.
-    Open a new terminal in this folder, run pwsh and check the version again.
-RU  Версия ниже 7.4 (например, 5.1)? Используйте winget или установщик Microsoft.
-    В новом терминале в этой папке запустите pwsh и снова проверьте версию.
-SR  Verzija je starija od 7.4 (npr. 5.1)? Koristite winget ili Microsoftov
-    instalacioni program. U novom terminalu u istom direktorijumu pokrenite
-    pwsh i ponovo proverite verziju.
+EN  Windows PowerShell 5.1 is enough for the steps below. Only the optional
+    download-model.ps1 script needs PowerShell 7.4+. To install it, use
+    winget or the installer below, then run pwsh in a new terminal.
+RU  Для следующих шагов достаточно Windows PowerShell 5.1. PowerShell 7.4+
+    нужен только для дополнительного скрипта download-model.ps1. Для установки
+    используйте winget или установщик ниже, затем запустите pwsh в новом окне.
+SR  Za sledeće korake dovoljan je Windows PowerShell 5.1. Samo opciona skripta
+    download-model.ps1 zahteva PowerShell 7.4+. Za instalaciju koristite winget
+    ili instalacioni program ispod, pa pokrenite pwsh u novom terminalu.
 
 winget install --id Microsoft.PowerShell --source winget
 https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows
@@ -60,31 +62,36 @@ $modelDir = 'D:\Models\Qwen4'
 
 B.  Download / Скачать / Preuzimanje
 
-EN  The script uses curl.exe and checks both SHA-256 hashes. Rerun to resume.
-RU  Скрипт использует curl.exe и проверяет обе суммы SHA-256. Для докачки
-    повторите команду.
-SR  Skripta koristi curl.exe i proverava obe SHA-256 sume. Ponovite komandu
-    da biste nastavili preuzimanje.
+EN  The EXE uses Windows curl.exe to download missing files and checks both
+    SHA-256 hashes. Rerun the same command to resume. Stop on any error.
+RU  Программа скачает недостающие файлы через системный curl.exe и проверит
+    обе суммы SHA-256. Для докачки повторите команду. При ошибке остановитесь.
+SR  Program preuzima datoteke koje nedostaju pomoću sistemskog curl.exe i
+    proverava oba SHA-256 heša. Ponovite komandu za nastavak. Ako dođe do
+    greške, zaustavite se.
 
-$modelDir = .\scripts\download-model.ps1
+.\qwenstein.exe download-model
+if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+$modelDir = '..\qwenstein-artifacts\252c8a4e'
 
-EN  For a custom folder, use this INSTEAD. A typo can trigger a download
-    because -ModelDir fetches missing files.
-RU  Для своей папки используйте команду ниже ВМЕСТО предыдущей. Параметр
-    -ModelDir скачивает недостающие файлы даже при опечатке в пути.
-SR  Za drugi direktorijum koristite sledeću komandu UMESTO prethodne.
-    Uz -ModelDir skripta preuzima datoteke koje nedostaju čak i ako
-    pogrešite putanju.
+EN  For a custom folder, use this block INSTEAD. Check the path first.
+    A typo can trigger a new download.
+RU  Для своей папки используйте этот блок ВМЕСТО предыдущего. Проверьте путь.
+    Опечатка может привести к повторной загрузке.
+SR  Za drugi direktorijum koristite ovaj blok UMESTO prethodnog. Proverite
+    putanju jer greška može da pokrene novo preuzimanje.
 
-$modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'
+$modelDir = 'D:\Models\Qwen4'
+.\qwenstein.exe download-model --model-dir $modelDir
+if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
 
 C.  Manual download / Скачать вручную / Ručno preuzimanje
 
-EN  Script blocked? Save both files in one folder with their original names.
+EN  No curl.exe? Save both files in one folder with their original names.
     Then follow A.
-RU  Скрипт заблокирован? Скачайте оба файла в одну папку, сохраните исходные
+RU  Нет curl.exe? Скачайте оба файла в одну папку, сохраните исходные
     имена и выполните пункт A.
-SR  Skripta je blokirana? Sačuvajte obe datoteke u istom direktorijumu pod
+SR  Nemate curl.exe? Sačuvajte obe datoteke u istom direktorijumu pod
     izvornim imenima, pa pratite uputstvo pod A.
 
 https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
@@ -114,11 +121,11 @@ SR  Provera obe datoteke pri prvom pokretanju može da potraje. Uz SHA-256
 
 5. First request / Первый запрос / Prvi zahtev
 
-EN  Open a second PowerShell 7.4+ window. Check /v1/models as shown below.
+EN  Open a second PowerShell window. Check /v1/models as shown below.
     The API is ready when you see qwen4-local. A 404 at / is normal.
-RU  Откройте второе окно PowerShell 7.4+ и проверьте /v1/models командой ниже.
+RU  Откройте второе окно PowerShell и проверьте /v1/models командой ниже.
     Если видите qwen4-local, API готов. Ответ 404 по адресу / ожидаем.
-SR  Otvorite drugi prozor PowerShell-a 7.4+ i proverite /v1/models komandom ispod.
+SR  Otvorite drugi prozor PowerShell-a i proverite /v1/models komandom ispod.
     API je spreman kada vidite qwen4-local. Odgovor 404 na adresi / je očekivan.
 
 (Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
@@ -127,16 +134,20 @@ EN  Paste the whole block. Expect a Python function that adds two integers.
 RU  Вставьте блок целиком. В ответе будет функция Python для сложения двух целых чисел.
 SR  Nalepite ceo blok. Očekujte Python funkciju koja sabira dva cela broja.
 
-$body = @{
-    model = 'qwen4-local'
-    messages = @(@{ role = 'user'; content = 'Write a Python function that adds two integers.' })
-    max_tokens = 1024
-    reasoning_effort = 'off'
-} | ConvertTo-Json -Depth 5
+& {
+    $ErrorActionPreference = 'Stop'
+    $body = @{
+        model = 'qwen4-local'
+        messages = @(@{ role = 'user'; content = 'Write a Python function that adds two integers.' })
+        max_tokens = 1024
+        reasoning_effort = 'off'
+    } | ConvertTo-Json -Depth 5
 
-$url = 'http://127.0.0.1:8080/v1/chat/completions'
-$reply = Invoke-RestMethod $url -Method Post -ContentType 'application/json' -Body $body
-$reply.choices[0].message.content
+    $url = 'http://127.0.0.1:8080/v1/chat/completions'
+    $response = Invoke-WebRequest -UseBasicParsing $url -Method Post -ContentType 'application/json' -Body $body
+    $reply = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) | ConvertFrom-Json
+    $reply.choices[0].message.content
+}
 
 EN  To stop the server, press Ctrl+C in the first window.
 RU  Чтобы остановить сервер, нажмите Ctrl+C в первом окне.
