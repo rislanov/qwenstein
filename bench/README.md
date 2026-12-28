@@ -17,6 +17,23 @@ $second = Join-Path $ModelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 The bundled fixture uses 3,584 prompt tokens in a 4K window. The command measures Qwenstein prefill, decode and warm latency.
 
+## Public HTTP benchmark
+
+Use a clean Windows checkout, the matching source build with `target/dist/package-inputs.json`, the verified model directory above and a single supported GPU reported by `nvidia-smi`. The repeated text is synthetic and should not be compared with the historical table. Use a fresh output directory each time. Run the 4K smoke test first. The second command adds 128K and 256K. The last two commands also work offline without model files.
+
+~~~powershell
+python -I -B bench/public_bench.py run ../smoke --model-dir $ModelDir
+python -I -B bench/public_bench.py run ../full --model-dir $ModelDir --full --repeats 3
+python -I -B bench/public_bench.py report ../full/public
+python -I -B bench/public_bench.py fixtures ../requests
+~~~
+
+The generator writes deterministic request bodies and prints SHA-256 digests. Each depth starts with one excluded pair (repeat 0). Every pair uses a fresh server with disk caching off. Greedy decoding with thinking disabled must return 64 repetitions of `blue` in 64 tokens. The warm request extends a fixed transcript with a synthetic tool result and must return `ORCHID` with prefix reuse. The runner records actual prompt, cached and generated counts. A separate fresh server disconnects after first content and retries the same request only after confirmed interruption. This [retry diagnostic](https://github.com/rislanov/qwenstein/issues/12) does not qualify stability.
+
+Server timings cover new IDs during prefill and committed steps during decode. `first_token_s` ends at the first engine ID. `visible_s` and `wall_s` run from client start to first content and `[DONE]`. `s_per_token` divides decode time by the number of output tokens after the first. System RAM and device VRAM peaks are sampled during HTTP at a target interval of 500 ms. Missing samples yield `n/a`. The timeout defaults to 1,800 seconds per launch or turn.
+
+Only share the reviewed `public` folder. Keep sibling logs and HTTP captures private. `manifest.json` pins inputs and settings, `attempts.jsonl` records outcomes, and `report` regenerates `attempts.csv` and `summary.md`. A nonzero exit flags exceptions including incomplete runs. Inspect all rows before comparing placements. Collect A/A noise on hardware separately. [Paired checks](../tests/performance/README.md) and [KLD](../tests/quality/kld/README.md) remain required for qualification.
+
 ## Historical measurements
 
 These pre-release measurements used Windows, an RTX 4070 Ti 12 GB, a Core i5-14600KF and 64 GB DDR5. They predate 0.1.0. The tables preserve aggregate results. Exact build versions and raw session logs are unavailable in this source distribution.

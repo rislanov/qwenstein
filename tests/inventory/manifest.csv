@@ -1,5 +1,15 @@
 target,name,level,fixtures,expected,selection
 tests/regression/test_r3.py,test_r3.ClientContracts.test_replay_sse_measures_complete_multi_call,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_teardown_after_failed_cold,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_output_and_reuse,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_evidence_validation,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_build_identity,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_interrupted_file,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_collect,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_fixtures,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_invalid_evidence,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_report,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_startup_failure,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_bad_download_never_published,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_bad_existing_shard_stops_before_fetch,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_context_and_build_must_match,0,local,pass,ordinary

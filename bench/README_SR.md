@@ -17,6 +17,23 @@ $second = Join-Path $ModelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 Priloženi primer sadrži 3 584 tokena u prozoru od 4K. Komanda meri obradu ulaza, generisanje i kašnjenje ponovljenog zahteva u Qwensteinu.
 
+## Javni HTTP test
+
+Koristite čistu radnu kopiju na Windowsu, program izgrađen iz iste kopije sa `target/dist/package-inputs.json`, prethodno proveren direktorijum modela i jednu podržanu karticu u izlazu `nvidia-smi`. Sintetički tekst se ponavlja pa rezultate ne treba porediti sa istorijskom tabelom. Svaki put izaberite nov direktorijum za rezultate. Prvo pokrenite kratki test 4K. Druga komanda dodaje 128K i 256K. Poslednje dve komande rade i bez mreže i modela.
+
+~~~powershell
+python -I -B bench/public_bench.py run ../smoke --model-dir $ModelDir
+python -I -B bench/public_bench.py run ../full --model-dir $ModelDir --full --repeats 3
+python -I -B bench/public_bench.py report ../full/public
+python -I -B bench/public_bench.py fixtures ../requests
+~~~
+
+Generator upisuje ponovljiva tela zahteva i ispisuje SHA-256 vrednosti. Prvi par za svaki kapacitet služi za zagrevanje (ponavljanje 0). Za svaki par se pokreće nov server sa isključenim kešom na disku. Pohlepno dekodiranje bez razmišljanja treba da vrati 64 ponavljanja reči `blue` u 64 tokena. Topli zahtev dodaje simuliran rezultat alata zadatoj istoriji. Očekuje se `ORCHID` uz ponovnu upotrebu prefiksa. Broje se ulazni, keširani i generisani tokeni. Na zasebnom serveru klijent prekida vezu nakon prvog teksta i ponavlja zahtev tek nakon potvrđenog prekida. [Provera ponovljenog zahteva](https://github.com/rislanov/qwenstein/issues/12) ne potvrđuje stabilnost.
+
+Server meri obradu novih tokena pri prefill fazi i potvrđene korake dekodiranja. `first_token_s` meri vreme do prvog tokena motora. `visible_s` i `wall_s` teku od početka zahteva na klijentu do prvog teksta i `[DONE]`. `s_per_token` je vreme dekodiranja podeljeno brojem izlaznih tokena posle prvog. Maksimalna potrošnja sistemskog RAM-a i VRAM-a kartice uzorkuje se tokom HTTP zahteva sa ciljnim intervalom od 500 ms. Nedostupne vrednosti se prikazuju kao `n/a`. Podrazumevani rok za pokretanje ili zahtev je 1.800 sekundi.
+
+Delite samo pregledani direktorijum `public`. Susedni dnevnici i HTTP zapisi ostaju lokalni. `manifest.json` čuva ulaze i podešavanja, `attempts.jsonl` ishode pokušaja, a `report` ponovo pravi `attempts.csv` i `summary.md`. Izlazni kod različit od nule označava greške, uključujući nepotpuna merenja. Pre poređenja proverite raspored u svim redovima. Šum A/A izmerite zasebno na hardveru. Za kvalifikaciju su potrebne [uparene provere](../tests/performance/README_SR.md) i [KLD](../tests/quality/kld/README_SR.md).
+
 ## Ranija merenja
 
 Merenja razvojnih verzija pre 0.1.0 obavljena su na Windowsu uz RTX 4070 Ti 12 GB, Core i5-14600KF i 64 GB DDR5. Tabele prikazuju zbirne rezultate. Tačne verzije programa i izvorni zapisi sesija nisu uključeni u ovaj paket izvornog koda.

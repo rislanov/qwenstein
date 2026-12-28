@@ -1,0 +1,214 @@
+"""Unscored synthetic controls for the public runner."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import public_bench as bench
+
+
+class PublicBench(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.out = Path(directory.name)
+        self.plan = bench.plan([4096], 1, 60)
+        self.plan["synthetic"] = True
+        self.rows = list(bench.schedule(self.plan))
+        for row in self.rows:
+            row.update(status="pass", placement="a" * 64, manifest_sha256=bench.digest(self.plan),
+                       **self.counters(row["case"]))
+            if row["case"] == "retry":
+                row["interrupted_after"] = 2
+
+    def counters(self, case):
+        warm = case == "warm"
+        wire = dict(request_id="fake", content="ORCHID" if warm else "blue " * 64,
+                    finish_reason="stop" if warm else "length", prompt_tokens=3700,
+                    completion_tokens=3 if warm else 64, cached_tokens=3500 if warm else 0,
+                    ttft_s=0.25, elapsed_s=2, tool_calls=[])
+        timing = dict(request_id="fake", prompt_ids=3700, generated_ids=wire["completion_tokens"],
+                      new_ids=3700-wire["cached_tokens"], cached_ids=wire["cached_tokens"],
+                      completed=True, decode_s=1, decode_steps=wire["completion_tokens"]-1,
+                      prefill_s=0.1, first_token_s=0.2)
+        return bench.measure(case, wire, timing)
+
+    def test_fixtures(self):
+        for capacity in bench.CAPACITIES:
+            pair = bench.fixtures(capacity)
+            self.assertEqual(pair, bench.fixtures(capacity))
+            self.assertEqual(pair["warm"]["messages"][-1]["role"], "tool")
+            self.assertEqual(pair["cold"]["messages"], pair["warm"]["messages"][:2])
+
+    def test_report(self):
+        self.rows[2]["status"] = "timeout"
+        self.rows[3]["private"] = "/private/secret"
+        self.rows[3]["machine_id"] = "machine-secret"
+        self.rows[0]["visible_s"] = 1.7
+        summary = self.report(self.rows[:-1])
+        self.assertIn("timeout", summary)
+        self.assertIn("missing", summary)
+        self.assertIn("synthetic", summary)
+        self.assertIn("| 4096 | cold | 0 / 1 | n/a", summary)
+        csv = (self.out / "attempts.csv").read_bytes()
+        self.assertNotIn(b"secret", csv)
+        self.assertEqual(summary, self.report(self.rows[:-1]))
+        self.assertEqual(csv, (self.out / "attempts.csv").read_bytes())
+
+    def report(self, rows):
+        bench.save(self.out / "manifest.json", self.plan)
+        (self.out / "attempts.jsonl").write_text("".join(json.dumps(r)+"\n" for r in rows))
+        bench.report(self.out)
+        return (self.out / "summary.md").read_text()
+
+    def test_invalid_evidence(self):
+        for key, value in (("visible_s", float("nan")), ("prompt", -2),
+                           ("output", 1), ("cached", 100), ("steps", 10000),
+                           ("first_token_s", 500), ("output_sha256", "/private")):
+            with self.subTest(key=key):
+                rows = list(self.rows)
+                rows[2] = rows[2] | {key: value}
+                self.assertIn("invalid", self.report(rows))
+        with self.assertRaises(ValueError):
+            self.report(self.rows + self.rows[:1])
+
+    def test_evidence_validation(self):
+        self.rows[2]["placement"] = "b" * 64
+        self.assertIn("mixed_placement", self.report(self.rows))
+        self.rows[2]["placement"] = "a" * 64
+        del self.rows[-1]["interrupted_after"]
+        self.assertIn("retry — invalid", self.report(self.rows))
+        self.plan["synthetic"] = False
+        with self.assertRaisesRegex(ValueError, "build"):
+            self.report([])
+
+    def test_output_and_reuse(self):
+        cold, warm = self.rows[2:4]
+        self.assertFalse(bench.valid(cold | {"output": 63, "steps": 62}))
+        self.assertFalse(bench.valid(warm | {"cached": 0}))
+        for case, text, finish in (("cold", "blue " * 64, "stop"), ("warm", "wrong", "stop")):
+            wire = dict(request_id="id", content=text, finish_reason=finish, tool_calls=[],
+                        prompt_tokens=3700, cached_tokens=3500, completion_tokens=3, ttft_s=.2, elapsed_s=1)
+            log = dict(request_id="id", completed=True, prompt_ids=3700, cached_ids=3500,
+                       generated_ids=3, new_ids=200, decode_steps=3, decode_s=.6, prefill_s=.1, first_token_s=.1)
+            sample = bench.measure(case, wire, log)
+            self.assertFalse(sample["correct"])
+            self.assertEqual(sample["s_per_token"], .3)
+
+    def test_build_identity(self):
+        source = "7" * 40
+        folder = self.out / "bin"
+        folder.mkdir()
+        exe = folder / "qwenstein.exe"
+        files = {}
+        for name in (exe.name, "qwenstein_backend.dll", "qwenstein_ggml.dll", "cudart64_13.dll"):
+            (folder / name).write_bytes(source.encode())
+            files[name] = dict(sha256=bench.engines.digest(folder / name))
+        bench.save(self.out / "package-inputs.json", dict(files=files, source_sha=source))
+        self.assertEqual(bench.build_hashes(exe, source)[0], files[exe.name]["sha256"])
+        with self.assertRaises(ValueError):
+            bench.build_hashes(exe, "0" * 40)
+        (folder / "qwenstein_backend.dll").write_bytes(b"stale")
+        with self.assertRaises(ValueError):
+            bench.build_hashes(exe, source)
+
+    def test_interrupted_file(self):
+        self.report(self.rows)
+        with (self.out / "attempts.jsonl").open("ab") as f:
+            f.write(b'{"partial":')
+        self.assertFalse(bench.report(self.out))
+        self.rows[0]["manifest_sha256"] = "0" * 64
+        with self.assertRaises(ValueError):
+            self.report(self.rows)
+
+    def test_collect(self):
+        from unittest.mock import patch
+        import sys
+        server = self.out / "stub.py"
+        server.write_text(STUB, encoding="utf-8")
+        cfg = dict(argv=[sys.executable, "-I", "-B", str(server), "{port}"])
+        with patch.object(bench, "sample", return_value=None):
+            self.assertTrue(bench.collect(cfg, self.plan, self.out / "bundle"))
+        public = self.out / "bundle/public"
+        rows = list(map(json.loads, (public / "attempts.jsonl").read_bytes().splitlines()))
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(rows[-1]["interrupted_after"], 1)
+        self.assertEqual(rows[0]["output_sha256"], rows[2]["output_sha256"])
+        for file in public.iterdir():
+            data = file.read_bytes()
+            for secret in (b"private-id", b"local-path", b"ORCHID"):
+                self.assertNotIn(secret, data)
+
+    def test_teardown_after_failed_cold(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+
+        @contextmanager
+        def broken(*args, **kwargs):
+            yield 1234
+            raise TimeoutError("teardown")
+
+        def fail(port, launch, row, body, timeout):
+            row["status"] = "invalid"
+
+        policy = dict(capacity=4096, fitted=True, slots_per_pool=[1, 2, 3],
+                      cache_ram_active=True, cache_ram_bytes=512)
+        with (patch.object(bench.engines, "server", broken),
+              patch.object(bench, "log_entry", return_value=policy),
+              patch.object(bench, "attempt", fail),
+              self.assertRaisesRegex(TimeoutError, "teardown")):
+            bench.collect({}, self.plan, self.out / "bundle")
+        data = (self.out / "bundle/public/attempts.jsonl").read_bytes()
+        cold, warm = map(json.loads, data.splitlines())
+        self.assertEqual(cold["status"], "invalid")
+        self.assertEqual(warm["measurement_status"], "skipped")
+        self.assertEqual(warm["status"], "teardown_failed")
+
+    def test_startup_failure(self):
+        cfg = dict(argv=["missing"])
+        self.assertFalse(bench.collect(cfg, self.plan, self.out / "bundle"))
+        rows = (self.out / "bundle/public/attempts.jsonl").read_bytes().splitlines()
+        self.assertEqual([json.loads(r)["status"] for r in rows],
+                         ["failed", "skipped", "failed", "skipped", "failed"])
+
+
+STUB = r"""
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import json, os, sys
+
+print('qwenstein server policy', json.dumps(dict(capacity=4096, fitted=True,
+      cache_ram_active=True, cache_ram_bytes=512, slots_per_pool=[1,2,3], profile='local-path')), flush=True)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"data":[{"id":"qwen4-local"}]}')
+
+    def do_POST(self):
+        self.server.count += 1
+        request = 'private-id-%d-%d' % (os.getpid(), self.server.count)
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        warm = body["messages"][-1]["role"] == "tool"
+        cancel = "retry" in os.getcwd() and self.server.count == 1
+        cached, generated = (3500, 3) if warm else (0, 1 if cancel else 64)
+        def send(**kwargs):
+            data = json.dumps(dict(id=request, **kwargs))
+            self.wfile.write(b"data: " + data.encode() + b"\n\n")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        send(choices=[dict(delta={"content": "ORCHID" if warm else "blue " * 64})])
+        if not cancel:
+            send(choices=[dict(delta={}, finish_reason="stop" if warm else "length")])
+            send(choices=[], usage=dict(prompt_tokens=3700, completion_tokens=generated,
+                 prompt_tokens_details=dict(cached_tokens=cached)))
+            self.wfile.write(b"data: [DONE]\n\n")
+        print('qwenstein request timing', json.dumps(dict(request_id=request, completed=not cancel,
+              prompt_ids=3700, cached_ids=cached, generated_ids=generated, new_ids=3700-cached,
+              decode_s=1, decode_steps=generated-1, first_token_s=.000001, prefill_s=.0000005)), flush=True)
+
+server = HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)
+server.count = 0
+server.serve_forever()
+"""
