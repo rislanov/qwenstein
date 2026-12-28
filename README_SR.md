@@ -22,7 +22,7 @@ Merenje na razvojnoj verziji sa 258 048 ulaznih tokena, procesorom Core i5-14600
 | Komponenta | Šta je potrebno |
 |---|---|
 | Operativni sistem | Windows x64 |
-| Grafička kartica | GeForce RTX 40 (NVIDIA Ada) sa najmanje 12 GB video-memorije. Posle inicijalizacije CUDA okruženja treba da ostane oko 10 GiB slobodne video-memorije. RTX 30 i RTX 50 nisu podržane. |
+| Grafička kartica | RTX 40 (Ada) ili RTX 30 (Ampere) uz eksperimentalnu podršku. Potrebno je najmanje 12 GB video-memorije. Posle inicijalizacije CUDA okruženja treba da ostane oko 10 GiB slobodne video-memorije. RTX 50 nije podržana. |
 | Procesor | x86-64 sa podrškom za AVX2, FMA, F16C, BMI1 i BMI2. Procesu su potrebna najmanje dva logička procesora u primarnoj grupi procesora u Windowsu. |
 | RAM | Testirano samo sa 64 GB. Keš upita može da zauzme do 16 GiB RAM-a. |
 | Disk | 35,2 GB za model i dodatni prostor za izgradnju. Granica keša na disku je manja od dve vrednosti, 32 GiB ili 10% slobodnog prostora pri pokretanju. |
@@ -54,7 +54,11 @@ Za **ZIP za Windows** instalirajte [Visual C++ Redistributable x64](https://aka.
 
 Za naredne korake potreban je **PowerShell 7.4 ili noviji**. Proverite verziju komandom `$PSVersionTable.PSVersion`. Ako koristite stariju verziju, na primer 5.1, pokrenite `winget install --id Microsoft.PowerShell --source winget` ili koristite [Microsoftov instalacioni program](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows). Otvorite novi terminal, pokrenite `pwsh` i ponovo proverite verziju.
 
-Sa stranice [izdanja v0.1.0](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0) preuzmite `qwenstein-0.1.0-windows-x64-cuda13.zip` i `SHA256SUMS` u prazan direktorijum. Zadržite oba izvorna naziva. Ako je pregledač dodao `(1)`, uklonite taj nastavak. Pokrenite komande u tom direktorijumu.
+**Testirate RTX 30?** Umesto izdanja v0.1.0 preuzmite [eksperimentalni ZIP](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0-sm86.1) i odgovarajući `SHA256SUMS`. Imena datoteka su ista. Provera na fizičkoj kartici RTX 30 tek predstoji. Podelite rezultate u [#11](https://github.com/rislanov/qwenstein/issues/11).
+
+**Za RTX 40** možete koristiti [v0.1.0](https://github.com/rislanov/qwenstein/releases/tag/v0.1.0) ili isprobati eksperimentalni ZIP.
+
+Preuzmite `qwenstein-0.1.0-windows-x64-cuda13.zip` i `SHA256SUMS` iz istog izdanja u prazan direktorijum. Zadržite oba izvorna naziva. Ako je pregledač dodao `(1)`, uklonite taj nastavak. Pokrenite komande u tom direktorijumu.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -89,7 +93,7 @@ Proverite grafičku karticu i slobodnu video-memoriju.
 & $exe info
 ```
 
-Potražite `sm_89`, oko 10 GiB (10 240 MiB) slobodne memorije i red `CPU placement`. Server podrazumevano koristi po jednu radnu nit na svakom dostupnom brzom fizičkom jezgru i ostavlja poseban logički procesor za upravljačku nit. Da biste ograničili broj radnih niti na četiri, dodajte `--cpu-workers 4` komandi `serve`. [Problemi pri pokretanju](docs/running_SR.md#problemi-pri-pokretanju)
+Potražite `sm_89` (RTX 40) ili `sm_86` (eksperimentalna verzija za RTX 30), oko 10 GiB (10 240 MiB) slobodne memorije i red `CPU placement`. Server podrazumevano koristi po jednu radnu nit na svakom dostupnom brzom fizičkom jezgru i ostavlja poseban logički procesor za upravljačku nit. Da biste ograničili broj radnih niti na četiri, dodajte `--cpu-workers 4` komandi `serve`. [Problemi pri pokretanju](docs/running_SR.md#problemi-pri-pokretanju)
 
 ### 2. Izaberite direktorijum modela i pokrenite server
 

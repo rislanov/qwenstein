@@ -103,7 +103,7 @@ $second = Join-Path $model 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 | Симптом | Что проверить |
 |---|---|
 | Не найдена DLL | Храните все файлы из `target\dist\bin` вместе. Проверьте `CUDA_PATH` и повторите [сборку](development_RU.md). |
-| `open device arena: backend status 3` | Ошибка CUDA. Проверьте драйвер, название видеокарты и `sm_89` через `info`. Сборка рассчитана на GeForce RTX 40 с видеопамятью от 12 ГБ. |
+| `Unsupported GPU`, `check CUDA device: backend status 3`, `open device arena: backend status 3` | Ошибка CUDA. Проверьте драйвер и запустите `info`. Для RTX 40 ожидается `sm_89`, для RTX 30 в экспериментальной сборке — `sm_86`. Нужно от 12 ГБ видеопамяти. |
 | `CPU pool needs at least two available logical processors` | Разрешите процессу использовать хотя бы два логических процессора в основной группе. Проверьте маску привязки и наборы CPU, затем снова выполните `info`. |
 | `pin CPU worker` / `pin graph host outside the worker set` | Если привязка изменилась, перезапустите сервер. Пересобирайте исполняемый файл и DLL движка вместе. |
 | `open device arena: backend status 2` | Не удалось выделить память. Закройте другие приложения, использующие GPU, и повторите `info`. Ориентир — около 10 ГиБ свободной видеопамяти. Если в режиме `fixed` памяти по-прежнему не хватает, попробуйте шаги ниже. |
