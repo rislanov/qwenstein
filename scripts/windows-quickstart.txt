@@ -1,45 +1,136 @@
-Qwenstein 0.1.0 | Experimental | Windows x64
+Qwenstein | Windows x64 | Experimental / Экспериментальная версия / Eksperimentalno
 
-EN  Run locally on an RTX 40 GPU (Ada, 12 GB or more) with an AVX2 CPU.
-    Install a CUDA 13.1 compatible NVIDIA driver with NVML and the Visual C++
-    x64 runtime. No CUDA Toolkit required. Hardware stability testing failed.
-RU  Для локального запуска нужны RTX 40 (Ada, от 12 ГБ), CPU с AVX2, драйвер
-    NVIDIA с поддержкой CUDA 13.1 и NVML, а также Visual C++ Redistributable
-    x64. CUDA Toolkit не нужен. Версия не прошла проверку стабильности.
-SR  Za lokalni rad potrebni su RTX 40 (Ada, najmanje 12 GB), CPU sa AVX2,
-    NVIDIA drajver sa podrškom za CUDA 13.1 i NVML i Visual C++ Redistributable
-    x64. CUDA Toolkit nije potreban. Verzija nije prošla proveru stabilnosti.
+1. Check your PC / Проверьте компьютер / Proverite računar
+
+GPU  GeForce RTX 40 (Ada), 12 GB+ VRAM
+CPU  x86-64, AVX2, FMA, F16C, BMI1, BMI2
+RAM  64 GB (tested / проверено / testirano)
+
+EN  Two logical processors must be available in the primary Windows group.
+    Install the Visual C++ x64 runtime and an NVIDIA driver with CUDA 13.1
+    support and NVML. No CUDA Toolkit required. Hardware stability testing failed.
+RU  В основной группе Windows нужны два доступных логических процессора.
+    Установите Visual C++ x64 и драйвер NVIDIA с поддержкой CUDA 13.1 и NVML.
+    CUDA Toolkit не нужен. Версия не прошла проверку стабильности.
+SR  U primarnoj grupi u sistemu Windows moraju biti dostupna dva logička procesora.
+    Instalirajte Visual C++ x64 i NVIDIA drajver sa podrškom za CUDA 13.1 i NVML.
+    CUDA Toolkit nije potreban. Verzija nije prošla proveru stabilnosti.
 
 Visual C++ x64  https://aka.ms/vc14/vc_redist.x64.exe
 
-EN  In the extracted folder, use PowerShell 7.4+ and curl.exe to download
-    and verify both model files (35.2 GB). If scripts are blocked, follow
-    the manual links below and set $modelDir to the folder with both files.
-RU  В распакованной папке откройте PowerShell 7.4+. Скрипт скачает обе части
-    модели (35,2 ГБ) через curl.exe и проверит их. Если скрипты запрещены,
-    скачайте файлы по инструкции ниже и задайте путь к папке в $modelDir.
-SR  Otvorite PowerShell 7.4+ u raspakovanom direktorijumu. Skripta koristi
-    curl.exe za preuzimanje i proveru oba dela modela (35,2 GB). Ako su
-    skripte blokirane, preuzmite datoteke ručno prema uputstvu ispod
-    i podesite $modelDir na direktorijum sa obe datoteke.
+2. PowerShell 7.4+
 
-EN  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model.md
-RU  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model_RU.md
-SR  https://github.com/rislanov/qwenstein/blob/v0.1.0/docs/model_SR.md
+EN  Open PowerShell in the extracted folder containing qwenstein.exe.
+RU  Откройте PowerShell в распакованной папке с qwenstein.exe.
+SR  Otvorite PowerShell u raspakovanom direktorijumu sa datotekom qwenstein.exe.
 
-EN  Already have both files? Skip the script and set the folder directly.
-RU  Оба файла уже есть? Пропустите скрипт и задайте папку напрямую.
-SR  Već imate obe datoteke? Preskočite skriptu i zadajte direktorijum.
-# $modelDir = 'D:\Models\Qwen4'
+$PSVersionTable.PSVersion
+
+EN  Below 7.4 (e.g. 5.1)? Use winget or the Microsoft installer below.
+    Open a new terminal in this folder, run pwsh and check the version again.
+RU  Версия ниже 7.4 (например, 5.1)? Используйте winget или установщик Microsoft.
+    В новом терминале в этой папке запустите pwsh и снова проверьте версию.
+SR  Verzija je starija od 7.4 (npr. 5.1)? Koristite winget ili Microsoftov
+    instalacioni program. U novom terminalu u istom direktorijumu pokrenite
+    pwsh i ponovo proverite verziju.
+
+winget install --id Microsoft.PowerShell --source winget
+https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-windows
+
+EN  Check for sm_89, about 10 GiB free VRAM and a CPU placement line.
+RU  Проверьте наличие sm_89, около 10 ГиБ свободной видеопамяти и строки CPU placement.
+SR  Potražite sm_89, oko 10 GiB slobodnog VRAM-a i red CPU placement.
 
 .\qwenstein.exe info
+
+3. Model (35.2 GB) | Choose ONE / Выберите ОДИН вариант / Izaberite JEDNU opciju
+
+A.  Both files ready / Оба файла уже есть / Imate obe datoteke
+
+EN  Replace the example folder with yours. No download. Go to step 4.
+RU  Укажите свою папку. Скачивания не будет. Перейдите к шагу 4.
+SR  Unesite svoj direktorijum. Nema preuzimanja. Pređite na korak 4.
+
+$modelDir = 'D:\Models\Qwen4'
+
+B.  Download / Скачать / Preuzimanje
+
+EN  The script uses curl.exe and checks both SHA-256 hashes. Rerun to resume.
+RU  Скрипт использует curl.exe и проверяет обе суммы SHA-256. Для докачки
+    повторите команду.
+SR  Skripta koristi curl.exe i proverava obe SHA-256 sume. Ponovite komandu
+    da biste nastavili preuzimanje.
+
 $modelDir = .\scripts\download-model.ps1
+
+EN  For a custom folder, use this INSTEAD. A typo can trigger a download
+    because -ModelDir fetches missing files.
+RU  Для своей папки используйте команду ниже ВМЕСТО предыдущей. Параметр
+    -ModelDir скачивает недостающие файлы даже при опечатке в пути.
+SR  Za drugi direktorijum koristite sledeću komandu UMESTO prethodne.
+    Uz -ModelDir skripta preuzima datoteke koje nedostaju čak i ako
+    pogrešite putanju.
+
+$modelDir = .\scripts\download-model.ps1 -ModelDir 'D:\Models\Qwen4'
+
+C.  Manual download / Скачать вручную / Ručno preuzimanje
+
+EN  Script blocked? Save both files in one folder with their original names.
+    Then follow A.
+RU  Скрипт заблокирован? Скачайте оба файла в одну папку, сохраните исходные
+    имена и выполните пункт A.
+SR  Skripta je blokirana? Sačuvajte obe datoteke u istom direktorijumu pod
+    izvornim imenima, pa pratite uputstvo pod A.
+
+https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
+
+4. Start the server / Запустите сервер / Pokrenite server
+
+EN  In the same window, run these commands only if step 3 succeeded.
+RU  Если шаг 3 прошёл без ошибок, выполните команды в том же окне.
+SR  Ako je korak 3 uspeo, pokrenite komande u istom prozoru.
 
 $first  = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf'
 $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 .\qwenstein.exe serve $first $second 8080 131072
 
-http://127.0.0.1:8080/v1/models     Stop / Остановить / Zaustavi: Ctrl+C
+EN  First startup can take time while the server checks both files. You may
+    see SHA-256 progress or a cache hit. Wait for the server URL. Leave this
+    window open.
+RU  При первом запуске возможна пауза, пока сервер проверяет оба файла.
+    На экране появится ход проверки SHA-256 или сообщение о попадании в кэш.
+    Дождитесь адреса сервера. Оставьте окно открытым.
+SR  Prvo pokretanje može da potraje dok server proverava obe datoteke.
+    Videćete napredak provere SHA-256 ili poruku o pogotku u kešu.
+    Sačekajte adresu servera. Ostavite ovaj prozor otvoren.
+
+5. First request / Первый запрос / Prvi zahtev
+
+EN  Open a second PowerShell 7.4+ window. The API is ready when this prints qwen4-local.
+RU  Откройте второе окно PowerShell 7.4+. Если команда выведет qwen4-local, API готов.
+SR  Otvorite drugi prozor PowerShell-a 7.4+. API je spreman kada komanda ispiše qwen4-local.
+
+(Invoke-RestMethod http://127.0.0.1:8080/v1/models).data.id
+
+EN  Paste the whole block. Expect a Python function that adds two integers.
+RU  Вставьте блок целиком. В ответе будет функция Python для сложения двух целых чисел.
+SR  Nalepite ceo blok. Očekujte Python funkciju koja sabira dva cela broja.
+
+$body = @{
+    model = 'qwen4-local'
+    messages = @(@{ role = 'user'; content = 'Write a Python function that adds two integers.' })
+    max_tokens = 1024
+    reasoning_effort = 'off'
+} | ConvertTo-Json -Depth 5
+
+$url = 'http://127.0.0.1:8080/v1/chat/completions'
+$reply = Invoke-RestMethod $url -Method Post -ContentType 'application/json' -Body $body
+$reply.choices[0].message.content
+
+EN  To stop the server, press Ctrl+C in the first window.
+RU  Чтобы остановить сервер, нажмите Ctrl+C в первом окне.
+SR  Da biste zaustavili server, pritisnite Ctrl+C u prvom prozoru.
 
 The NVIDIA runtime DLL is for use only with Qwenstein under the included NVIDIA terms.
 Keep cuda_cudart-LICENSE.txt and all other notices.
