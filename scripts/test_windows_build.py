@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -128,6 +129,26 @@ class WindowsBuild(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, name):
                 package.check_inputs(self.root, data, "sha", package.BIN + package.SOURCE)
             data["files"][name] = wb.record(package.source(self.root, name))
+
+        with zipfile.ZipFile(self.archive, "w") as archive:
+            for name in data["files"]:
+                archive.write(package.source(self.root, name), name)
+        package.verify_zip(self.archive, data["files"], self.out)
+        guide = (self.out / "START.txt").read_text(encoding="utf-8")
+        lock = json.loads((self.out / "inputs.lock.json").read_bytes())
+        for shard in (f for f in lock["files"] if f["purpose"] == "GGUF weights"):
+            self.assertIn(shard["url"], guide)
+            self.assertIn(f"Join-Path $modelDir '{Path(shard['path']).name}'", guide)
+        choices = [line for line in guide.splitlines() if line.startswith("$modelDir = ")]
+        self.assertEqual(len(choices), 3)
+        self.assertTrue(choices[0].startswith("$modelDir = '"))
+        self.assertEqual(choices[1], r"$modelDir = .\scripts\download-model.ps1")
+        self.assertTrue(choices[2].startswith(choices[1] + " -ModelDir "))
+        for step in ("$PSVersionTable.PSVersion", "sm_89", "10240 MiB", "CPU placement",
+                     r".\qwenstein.exe serve $first $second 8080 131072", "GGUF verification cache hit",
+                     "http://127.0.0.1:8080/v1/models", "http://127.0.0.1:8080/v1/chat/completions",
+                     "$reply.choices[0].message.content", "Ctrl+C"):
+            self.assertIn(step, guide)
 
     def test_package(self):
         self.assertEqual(set(cache.DLLS), {"qwenstein_backend.dll", "qwenstein_ggml.dll", "cudart64_13.dll"})

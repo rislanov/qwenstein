@@ -11,7 +11,7 @@ $second = Join-Path $model 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 .\target\dist\bin\qwenstein.exe serve $first $second 8080 131072
 ```
 
-In a second shell verify `qwen4-local` with `Invoke-RestMethod http://127.0.0.1:8080/v1/models`. Match client limits to server capacity.
+Open the printed `/v1/models` URL in a browser and look for `qwen4-local`, or check in a second shell with `Invoke-RestMethod http://127.0.0.1:8080/v1/models`. Match client limits to server capacity.
 
 The `CPU placement` line shows the Windows processor group, worker count, logical processor IDs and host ID. Within the primary group, the server respects process affinity and default CPU sets. It selects one worker per physical core in the fastest available class, including all cores on a single-class CPU. The host uses a slower core first, then a spare fast core, then an SMT sibling. If no logical processor remains, the server reserves one core for the host. Restart after changing affinity.
 

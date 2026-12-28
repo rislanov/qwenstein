@@ -411,7 +411,7 @@ pub fn serve_with_mode(
     let server = Server::http((std::net::Ipv4Addr::LOCALHOST, port)).map_err(io::Error::other)?;
     eprintln!("qwenstein bare_boolean mode={bare_boolean:?}");
     eprintln!(
-        "qwenstein diagnostic chat at http://{}",
+        "qwenstein check readiness for diagnostic chat at http://{}/v1/models",
         server.server_addr()
     );
     if let Some(value) = std::env::var_os("QWENSTEIN_ENGINE_TELEMETRY_PORT") {
