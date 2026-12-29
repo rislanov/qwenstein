@@ -30,7 +30,7 @@ COUNTS = ("prompt", "cached", "output", "steps")
 METRICS = ("prefill_tps", "decode_tps", "first_token_s", "visible_s", "s_per_token", "wall_s")
 PEAKS = ("ram_mib", "vram_mib")
 FIELDS = ("capacity", "repeat", "case", "status", *COUNTS, *METRICS, *PEAKS,
-          "samples", "placement", "output_sha256")
+          "samples", "cache_source", "placement", "output_sha256")
 FAILURES = {"failed", "timeout", "invalid", "skipped", "cancel_unconfirmed", "interrupted", "teardown_failed"}
 
 
@@ -95,9 +95,12 @@ def measure(case, wire, timing):
         correct = wire["finish_reason"] == "stop" and words == ["ORCHID"]
     else:
         correct = wire["finish_reason"] == "length" and words == ["blue"] * 64
+    source = timing["cache_source"]
+    if source not in ("cold", "active", "shared", "ram", "ram-active"):
+        raise ValueError("unexpected cache source")
     steps = timing["decode_steps"]
     elapsed = timing["decode_s"]
-    return dict(prompt=counts[0], cached=counts[1], output=counts[2], steps=steps,
+    return dict(cache_source=source, prompt=counts[0], cached=counts[1], output=counts[2], steps=steps,
                 prefill_tps=timing["new_ids"] / timing["prefill_s"], decode_tps=steps / elapsed,
                 first_token_s=timing["first_token_s"], visible_s=wire["ttft_s"],
                 s_per_token=elapsed / (counts[2] - 1) if counts[2] > 1 else None, wall_s=wire["elapsed_s"], correct=correct,
@@ -105,14 +108,20 @@ def measure(case, wire, timing):
 
 
 def valid(row):
-    if (any(type(row.get(k)) is not int or row[k] < 0 for k in COUNTS)
+    slots = row.get("slots_per_pool")
+    if (type(row.get("fitted")) is not bool or not isinstance(slots, list) or len(slots) != 3
+            or any(type(n) is not int or n < 0 for n in slots)
+            or row.get("placement") != digest([row["fitted"], slots])
+            or type(row.get("cache_ram_active")) is not bool
+            or type(row.get("cache_ram_bytes")) is not int or row["cache_ram_bytes"] < 0
+            or row.get("cache_source") not in ("cold", "active", "shared", "ram", "ram-active")
+            or any(type(row.get(k)) is not int or row[k] < 0 for k in COUNTS)
             or any(type(row.get(k)) not in (int, float) or not 0 < row[k] < math.inf for k in METRICS)
             or row.get("correct") is not True or not row["steps"]
             or max(row["visible_s"], row["first_token_s"]) > row["wall_s"]
-            or row["steps"] > row["output"] or row["cached"] >= row["prompt"]
+            or (row["cached"] == 0) != (row["cache_source"] == "cold")
+            or row["steps"] not in (row["output"] - 1, row["output"]) or row["cached"] >= row["prompt"]
             or not math.isclose(row["decode_tps"] * row["s_per_token"] * (row["output"] - 1), row["steps"])
-            or not isinstance(row.get("placement"), str)
-            or not re.fullmatch("[a-f0-9]{64}", row["placement"])
             or row["prompt"] + row["output"] > row["capacity"]
             or row["prompt"] < row["capacity"] - 768
             or not re.fullmatch("[a-f0-9]{64}", str(row.get("output_sha256")))):
@@ -147,6 +156,9 @@ def report(directory):
         raise ValueError("unknown schema or changed fixtures")
     if not manifest["synthetic"]:
         check_build(manifest)
+    failed = manifest.get("failed_checks", [])
+    if not isinstance(failed, list) or any(k not in ("kld", "paired", "regression") for k in failed):
+        raise ValueError("unknown external check")
     index = {}
     lines = (directory / "attempts.jsonl").read_bytes().splitlines(keepends=True)
     torn = bool(lines and not lines[-1].endswith(b"\n"))
@@ -165,6 +177,10 @@ def report(directory):
         if item is not None:
             status = item.get("status")
             row["status"] = status if status in FAILURES or status == "pass" and valid(item) else "invalid"
+            if status == "pass" and row["case"] == "warm" and rows[-1]["status"] != "pass":
+                row["status"] = "invalid"
+            if item.get("cache_source") in ("cold", "active", "shared", "ram", "ram-active"):
+                row["cache_source"] = item["cache_source"]
             for key in (*COUNTS, *METRICS, *PEAKS, "samples"):
                 value = item.get(key)
                 if type(value) in (int, float) and 0 <= value < math.inf:
@@ -181,6 +197,13 @@ def report(directory):
         if len({r["placement"] for r in group}) > 1:
             for row in group:
                 row["status"] = "mixed_placement"
+
+        for case in ("cold", "warm"):
+            cohort = [r for r in group if r["case"] == case and r["status"] == "pass"]
+            if len({(r["prompt"], r["cached"], r["cache_source"], r["output"], r["output_sha256"])
+                    for r in cohort}) > 1:
+                for row in cohort:
+                    row["status"] = "mixed_workload"
 
     with (directory / "attempts.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, lineterminator="\n")
@@ -219,6 +242,8 @@ def report(directory):
     lines.extend(["", "## Exceptions", ""])
     issues = [f"- {r['capacity']} / {r['repeat']} / {r['case']} — {r['status']}"
               for r in rows if r["status"] != "pass"]
+    if failed:
+        issues.append("- Failed checks reported by operator: " + ", ".join(failed))
     if torn:
         issues.append("- Incomplete last record")
     lines.extend(issues or ["None."])
@@ -296,6 +321,7 @@ def attempt(port, launch, row, body, timeout):
             row["status"] = "cancel_unconfirmed"
             return
         row["interrupted_after"] = interrupted["generated_ids"]
+        deadline = time.monotonic() + timeout
     folder = launch / row["case"]
     folder.mkdir()
     stop = threading.Event()
@@ -342,8 +368,8 @@ def collect(cfg, manifest, out):
                         loaded = json.loads((launch / "launch.json").read_bytes())
                         binding.modules(cfg["argv"][0], pins, loaded["loaded_non_system_sha256"])
                     policy = log_entry(launch, b"server policy", None, time.monotonic() + timeout)
-                    if policy["capacity"] != capacity:
-                        raise ValueError("server context changed")
+                    if policy["capacity"] != capacity or policy.get("cache_disk_bytes", 0 if manifest["synthetic"] else None) != 0:
+                        raise ValueError("server context or disk cache changed")
                     for row in group:
                         if row["case"] == "warm" and slot["status"] != "pass":
                             row["status"] = "skipped"
@@ -411,6 +437,7 @@ def run(args):
     if args.directory.exists() or args.directory.resolve().is_relative_to(quick.ROOT):
         raise ValueError("choose a fresh directory outside the checkout")
     manifest = plan(CAPACITIES if args.full else [4096], args.repeats, args.timeout)
+    manifest["failed_checks"] = sorted(set(args.failed_check))
     exe = args.exe.resolve(strict=True)
     paths, entries = quick.model_files(args.model_dir)
     quick.prepare(paths, entries, False)
@@ -439,6 +466,8 @@ def main():
         sub = commands.add_parser(cmd)
         sub.add_argument("directory", type=Path)
         if cmd == "run":
+            sub.add_argument("--failed-check", choices=("kld", "paired", "regression"),
+                             action="append", default=[])
             sub.add_argument("--exe", type=Path, default=quick.ROOT / "target/dist/bin/qwenstein.exe")
             sub.add_argument("--model-dir", type=Path, required=True)
             sub.add_argument("--full", action="store_true")

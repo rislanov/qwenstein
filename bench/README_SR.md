@@ -32,6 +32,8 @@ Generator upisuje ponovljiva tela zahteva i ispisuje SHA-256 vrednosti. Prvi par
 
 Server meri obradu novih tokena pri prefill fazi i potvrđene korake dekodiranja. `first_token_s` meri vreme do prvog tokena motora. `visible_s` i `wall_s` teku od početka zahteva na klijentu do prvog teksta i `[DONE]`. `s_per_token` je vreme dekodiranja podeljeno brojem izlaznih tokena posle prvog. Maksimalna potrošnja sistemskog RAM-a i VRAM-a kartice uzorkuje se tokom HTTP zahteva sa ciljnim intervalom od 500 ms. Nedostupne vrednosti se prikazuju kao `n/a`. Podrazumevani rok za pokretanje ili zahtev je 1.800 sekundi.
 
+CSV beleži izvor keša. Topli zahtev zahteva uspešan hladni zahtev. Izveštaj isključuje različite rasporede, neusklađene brojeve tokena i različite izvore keša za isto opterećenje. Vreme dekodiranja obuhvata i završni korak potvrde stop tokena kada postoji. Za poznat neuspeh ove verzije dodajte komandi `run` opciju `--failed-check kld`, `--failed-check regression` ili `--failed-check paired`. Izveštaj navodi neuspehe i vraća kod različit od nule. Bez dokaza provera ostaje nepotvrđena. Ponavljanja sama po sebi ne čine uparenu seriju.
+
 Delite samo pregledani direktorijum `public`. Susedni dnevnici i HTTP zapisi ostaju lokalni. `manifest.json` čuva ulaze i podešavanja, `attempts.jsonl` ishode pokušaja, a `report` ponovo pravi `attempts.csv` i `summary.md`. Izlazni kod različit od nule označava greške, uključujući nepotpuna merenja. Pre poređenja proverite raspored u svim redovima. Šum A/A izmerite zasebno na hardveru. Za kvalifikaciju su potrebne [uparene provere](../tests/performance/README_SR.md) i [KLD](../tests/quality/kld/README_SR.md).
 
 ## Ranija merenja

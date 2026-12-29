@@ -16,7 +16,8 @@ class PublicBench(unittest.TestCase):
         self.plan["synthetic"] = True
         self.rows = list(bench.schedule(self.plan))
         for row in self.rows:
-            row.update(status="pass", placement="a" * 64, manifest_sha256=bench.digest(self.plan),
+            row.update(status="pass", fitted=True, slots_per_pool=[1, 2, 3], cache_ram_active=True,
+                       cache_ram_bytes=512, placement=bench.digest([True, [1, 2, 3]]), manifest_sha256=bench.digest(self.plan),
                        **self.counters(row["case"]))
             if row["case"] == "retry":
                 row["interrupted_after"] = 2
@@ -27,7 +28,7 @@ class PublicBench(unittest.TestCase):
                     finish_reason="stop" if warm else "length", prompt_tokens=3700,
                     completion_tokens=3 if warm else 64, cached_tokens=3500 if warm else 0,
                     ttft_s=0.25, elapsed_s=2, tool_calls=[])
-        timing = dict(request_id="fake", prompt_ids=3700, generated_ids=wire["completion_tokens"],
+        timing = dict(request_id="fake", cache_source="active" if warm else "cold", prompt_ids=3700, generated_ids=wire["completion_tokens"],
                       new_ids=3700-wire["cached_tokens"], cached_ids=wire["cached_tokens"],
                       completed=True, decode_s=1, decode_steps=wire["completion_tokens"]-1,
                       prefill_s=0.1, first_token_s=0.2)
@@ -41,11 +42,15 @@ class PublicBench(unittest.TestCase):
             self.assertEqual(pair["cold"]["messages"], pair["warm"]["messages"][:2])
 
     def test_report(self):
+        self.plan["failed_checks"] = ["kld"]
+        for r in self.rows:
+            r["manifest_sha256"] = bench.digest(self.plan)
         self.rows[2]["status"] = "timeout"
         self.rows[3]["private"] = "/private/secret"
         self.rows[3]["machine_id"] = "machine-secret"
         self.rows[0]["visible_s"] = 1.7
         summary = self.report(self.rows[:-1])
+        self.assertIn("Failed checks reported by operator: kld", summary)
         self.assertIn("timeout", summary)
         self.assertIn("missing", summary)
         self.assertIn("synthetic", summary)
@@ -59,7 +64,7 @@ class PublicBench(unittest.TestCase):
         bench.save(self.out / "manifest.json", self.plan)
         (self.out / "attempts.jsonl").write_text("".join(json.dumps(r)+"\n" for r in rows))
         bench.report(self.out)
-        return (self.out / "summary.md").read_text()
+        return (self.out / "summary.md").read_text(encoding="utf-8")
 
     def test_invalid_evidence(self):
         for key, value in (("visible_s", float("nan")), ("prompt", -2),
@@ -73,9 +78,14 @@ class PublicBench(unittest.TestCase):
             self.report(self.rows + self.rows[:1])
 
     def test_evidence_validation(self):
-        self.rows[2]["placement"] = "b" * 64
+        cold = self.rows[2].copy()
+        self.rows[2].update(slots_per_pool=[3, 2, 1], placement=bench.digest([True, [3, 2, 1]]))
         self.assertIn("mixed_placement", self.report(self.rows))
-        self.rows[2]["placement"] = "a" * 64
+        self.rows[2] = cold
+        self.assertIn("warm — invalid", self.report(self.rows[:2] + self.rows[3:]))
+        for change in (dict(steps=1, decode_tps=1), dict(cache_source="disk"),
+                       dict(slots_per_pool=[]), dict(cache_ram_active=None)):
+            self.assertFalse(bench.valid(cold | change))
         del self.rows[-1]["interrupted_after"]
         self.assertIn("retry — invalid", self.report(self.rows))
         self.plan["synthetic"] = False
@@ -89,7 +99,7 @@ class PublicBench(unittest.TestCase):
         for case, text, finish in (("cold", "blue " * 64, "stop"), ("warm", "wrong", "stop")):
             wire = dict(request_id="id", content=text, finish_reason=finish, tool_calls=[],
                         prompt_tokens=3700, cached_tokens=3500, completion_tokens=3, ttft_s=.2, elapsed_s=1)
-            log = dict(request_id="id", completed=True, prompt_ids=3700, cached_ids=3500,
+            log = dict(request_id="id", cache_source="active", completed=True, prompt_ids=3700, cached_ids=3500,
                        generated_ids=3, new_ids=200, decode_steps=3, decode_s=.6, prefill_s=.1, first_token_s=.1)
             sample = bench.measure(case, wire, log)
             self.assertFalse(sample["correct"])
@@ -205,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
                  prompt_tokens_details=dict(cached_tokens=cached)))
             self.wfile.write(b"data: [DONE]\n\n")
         print('qwenstein request timing', json.dumps(dict(request_id=request, completed=not cancel,
-              prompt_ids=3700, cached_ids=cached, generated_ids=generated, new_ids=3700-cached,
+              cache_source="active" if cached else "cold", prompt_ids=3700, cached_ids=cached, generated_ids=generated, new_ids=3700-cached,
               decode_s=1, decode_steps=generated-1, first_token_s=.000001, prefill_s=.0000005)), flush=True)
 
 server = HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)

@@ -32,6 +32,8 @@ The generator writes deterministic request bodies and prints SHA-256 digests. Ea
 
 Server timings cover new IDs during prefill and committed steps during decode. `first_token_s` ends at the first engine ID. `visible_s` and `wall_s` run from client start to first content and `[DONE]`. `s_per_token` divides decode time by the number of output tokens after the first. System RAM and device VRAM peaks are sampled during HTTP at a target interval of 500 ms. Missing samples yield `n/a`. The timeout defaults to 1,800 seconds per launch or turn.
 
+The CSV records the cache source. A warm turn requires a passing cold turn. The report excludes mixed placements and incompatible token counts or cache sources within a workload. Decode time includes the final committed stop step when present. To flag a known failure for this build, add `--failed-check kld`, `--failed-check regression` or `--failed-check paired` to `run`. The report lists these failures and exits nonzero. Missing evidence stays unverified. Repetitions alone do not constitute paired measurements.
+
 Only share the reviewed `public` folder. Keep sibling logs and HTTP captures private. `manifest.json` pins inputs and settings, `attempts.jsonl` records outcomes, and `report` regenerates `attempts.csv` and `summary.md`. A nonzero exit flags exceptions including incomplete runs. Inspect all rows before comparing placements. Collect A/A noise on hardware separately. [Paired checks](../tests/performance/README.md) and [KLD](../tests/quality/kld/README.md) remain required for qualification.
 
 ## Historical measurements
