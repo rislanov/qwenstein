@@ -46,6 +46,9 @@ pub(super) fn key(policy: &Value, weights: [&str; 2], profile: &Path) -> io::Res
             let name = name.to_str()?.to_ascii_uppercase();
             (name.starts_with("QWENSTEIN_ENGINE_")
                 && !name.starts_with("QWENSTEIN_ENGINE_CACHE_")
+                // Budget requests can be ignored or resolve to the same layout.
+                // Only the server's resolved plan and placement enter the key.
+                && name != "QWENSTEIN_ENGINE_AUTO_VRAM"
                 && name != "QWENSTEIN_ENGINE_LIB_DIR")
                 .then_some((name, value))
         })

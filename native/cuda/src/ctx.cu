@@ -94,10 +94,48 @@ static_assert(geometry_after_rejection(10'500 * mib, 10'500 * mib, QW_ENOMEM) ==
 static_assert(geometry_after_rejection(9'988 * mib, 10'500 * mib, QW_ENOMEM) == 0);
 static_assert(geometry_after_rejection(10'500 * mib, 10'500 * mib, QW_ECUDA) == 0);
 
+// Auto VRAM v1 uses the original primary as its anchor. Below that
+// anchor, preserve the exact original primary/fallback admission pair.
+constexpr size_t standard_primary = long_primary - 4096 * mib;
+constexpr size_t expanded_top = long_primary + 8192 * mib;
+constexpr size_t step_bytes = 512 * mib;
+
+constexpr size_t expanded_free(size_t actual, size_t ceiling, size_t legacy) {
+    const size_t bounded = actual < ceiling ? actual : ceiling;
+    if (bounded < legacy) return geometry_free(bounded, legacy);
+    return legacy + ((bounded - legacy) / step_bytes) * step_bytes;
+}
+
+constexpr size_t expanded_retry(size_t actual, size_t attempted, size_t legacy, int status) {
+    // On reaching stage 1, its primary is already admitted. Preserve the
+    // original retry even if WDDM reports less free memory after the commit.
+    if (attempted <= legacy) return geometry_after_rejection(attempted, legacy, status);
+    return status == QW_ENOMEM ? expanded_free(actual, attempted - step_bytes, legacy) : 0;
+}
+
+constexpr bool check_expanded_boundaries(size_t legacy, size_t ceiling) {
+    for (size_t level = legacy - step_bytes; level <= ceiling; level += step_bytes) {
+        const size_t lower = level < legacy ? 0 : level - step_bytes;
+        if (expanded_free(level - 1, ceiling, legacy) != lower ||
+            expanded_free(level, ceiling, legacy) != level ||
+            expanded_free(level + 1, ceiling, legacy) != level ||
+            expanded_retry(SIZE_MAX, level, legacy, QW_ENOMEM) != lower ||
+            expanded_retry(SIZE_MAX, level, legacy, QW_ECUDA) != 0) return false;
+    }
+    return expanded_free(SIZE_MAX, ceiling, legacy) == ceiling;
+}
+static_assert(expanded_retry(0, standard_primary, standard_primary, QW_ENOMEM) == standard_primary - step_bytes);
+static_assert(expanded_retry(0, long_primary, long_primary, QW_ENOMEM) == long_fallback);
+static_assert(check_expanded_boundaries(standard_primary, long_primary));
+static_assert(check_expanded_boundaries(standard_primary, expanded_top));
+static_assert(check_expanded_boundaries(long_primary, expanded_top));
+static_assert(expanded_retry(long_primary - 1, expanded_top, long_primary, QW_ENOMEM) == long_fallback);
+
 struct GeometryAdmission {
     size_t primary;
     uint64_t& actual;
     uint64_t& selected;
+    size_t legacy = 0; // Nonzero only for the opt-in, versioned entry point.
 };
 
 int allocate_arena(qw_ctx& ctx, size_t fixed, size_t available, size_t requested,
@@ -180,6 +218,9 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
         + b.scratch_bytes + b.checkpoint_bytes + b.table_bytes;
     constexpr size_t experts = QW_INITIAL_SLOTS[0] * qw_slot_bytes(0)
         + QW_INITIAL_SLOTS[1] * qw_slot_bytes(1) + QW_INITIAL_SLOTS[2] * qw_slot_bytes(2);
+    constexpr size_t all_experts = QW_EXPERTS * (8 * qw_slot_bytes(0)
+        + 24 * qw_slot_bytes(1) + 8 * qw_slot_bytes(2));
+    static_assert(experts == 6832 * mib && all_experts == 19216 * mib);
     size_t requested_experts = experts;
     if (expert_limit) {
         requested_experts = std::min<uint64_t>(experts, *expert_limit);
@@ -212,8 +253,10 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
             first_forward_bytes = 160 * mib;
     }
     if (cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) return QW_ECUDA;
-    size_t sizing_free = geometry_free(free_bytes, geometry ? geometry->primary : 0,
-                                       (cfg.flags & QW_FLAG_FORCE_FALLBACK) != 0);
+    const size_t legacy = geometry ? geometry->legacy : 0;
+    size_t sizing_free = legacy ? expanded_free(free_bytes, geometry->primary, legacy)
+        : geometry_free(free_bytes, geometry ? geometry->primary : 0,
+                        (cfg.flags & QW_FLAG_FORCE_FALLBACK) != 0);
     if (geometry) geometry->actual = free_bytes;
     for (;;) {
         if (geometry) geometry->selected = sizing_free;
@@ -223,7 +266,7 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
         const size_t arena_minimum = first_forward_bytes + fixed + lease;
         if (sizing_free < cfg.vram_reserve || sizing_free - cfg.vram_reserve < arena_minimum) {
             if (geometry) {
-                const size_t floor = geometry->primary - 512 * mib;
+                const size_t floor = (legacy ? legacy : geometry->primary) - step_bytes;
                 const size_t required = cfg.vram_reserve <= SIZE_MAX - arena_minimum
                     ? cfg.vram_reserve + arena_minimum : SIZE_MAX;
                 std::fprintf(stderr, "fixed geometry rejected: reason=admission level=%zu "
@@ -234,15 +277,17 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
             return QW_ENOMEM;
         }
         const size_t available = sizing_free - cfg.vram_reserve - first_forward_bytes - fixed;
-        const int status = allocate_arena(ctx, fixed, available, requested_experts,
+        const bool expanded = legacy && sizing_free > legacy;
+        const int status = allocate_arena(ctx, fixed, available, expanded ? all_experts : requested_experts,
             QW_MIN_FREE_BYTES + first_forward_bytes, geometry != nullptr, free_bytes, sizing_free);
         if (status == QW_OK) break;
-        if (!geometry) return status;
-        const size_t fallback = geometry_after_rejection(sizing_free, geometry->primary, status);
-        if (!fallback) return status;
+        if (!geometry || status != QW_ENOMEM) return status;
         if (ctx.arena && cudaFree(ctx.arena) != cudaSuccess) return QW_ECUDA;
         ctx.arena = nullptr;
-        sizing_free = fallback;
+        if (expanded && cudaMemGetInfo(&free_bytes, &total_bytes) != cudaSuccess) return QW_ECUDA;
+        sizing_free = legacy ? expanded_retry(free_bytes, sizing_free, legacy, status)
+            : geometry_after_rejection(sizing_free, geometry->primary, status);
+        if (!sizing_free) return status;
     }
     if (b.expert_budget_bytes < prefill_joined_lease_bytes || cfg.capacity < prefill_joined_rows) {
         cfg.prefill_chunk = std::min(cfg.prefill_chunk, uint32_t(prefill_attention_rows));
@@ -410,6 +455,24 @@ extern "C" QW_API int qw_open_fixed_geometry(const qw_config* config, uint64_t p
     if (!config || primary <= 512 * mib || !actual || !selected) return QW_EINVAL;
     GeometryAdmission geometry{primary, *actual, *selected};
     return open_context(config, out, nullptr, &geometry);
+}
+
+extern "C" QW_API int qw_open_expanded_v1(const qw_config* cfg, uint64_t ceiling,
+        uint64_t* actual, uint64_t* selected, qw_ctx** out) {
+    if (!cfg || !out || !actual || !selected || cfg->prefill_chunk != prefill_joined_rows ||
+        cfg->vram_reserve < QW_MIN_FREE_BYTES + 384 * mib ||
+        !(cfg->flags & QW_FLAG_FIT_EXPERT_BUDGET) ||
+        (cfg->flags & (QW_FLAG_COMPACT | QW_FLAG_FORCE_FALLBACK | QW_FLAG_FITTED_HC0 | QW_FLAG_DECODE_ONLY)) ||
+        (cfg->capacity != 131072 && cfg->capacity != 262144 && cfg->capacity != 524288)) return QW_EINVAL;
+    int device;
+    uint64_t total = 0;
+    const int ready = prepare_device(device, nullptr, &total);
+    if (ready != QW_OK) return ready;
+    const size_t legacy = cfg->capacity == 524288 ? long_primary : standard_primary;
+    const size_t allowed = total >= 24320 * mib ? expanded_top : long_primary;
+    if (total < 16128 * mib || ceiling != allowed || ceiling <= legacy) return QW_EINVAL;
+    GeometryAdmission geometry{ceiling, *actual, *selected, legacy};
+    return open_context(cfg, out, nullptr, &geometry);
 }
 
 int qw_release_graphs(qw_ctx& ctx) {

@@ -286,14 +286,11 @@ impl Adaptive {
         self.spares
     }
 
-    pub fn new(ctx: *mut c_void, placement: &Placement) -> io::Result<Self> {
+    pub fn new(ctx: *mut c_void, placement: &Placement, expanded: bool) -> io::Result<Self> {
         if placement.spares.iter().all(|&spares| spares == 0) {
             return Err(io::Error::other("adaptive placement needs spare slots"));
         }
-        check(
-            unsafe { ffi::qw_adapt_open(ctx) },
-            "initialize adaptive expert cache",
-        )?;
+        check_open(unsafe { ffi::qw_adapt_open(ctx) }, expanded)?;
         let mut resident = vec![[false; EXPERTS]; BLOCKS];
         for &(layer, expert) in &placement.pairs {
             resident[layer][expert] = true;
@@ -816,6 +813,27 @@ pub(super) fn set_counts(ctx: *mut c_void, counts: &[u32]) -> io::Result<()> {
         unsafe { ffi::qw_adapt_set_counts(ctx, counts.as_ptr()) },
         "restore adaptive route counters",
     )
+}
+
+fn check_open(code: i32, expanded: bool) -> io::Result<()> {
+    // Only an expanded trial can retry the original fitted plan here.
+    const LABEL: &str = "initialize adaptive expert cache";
+    if expanded {
+        super::engine::status(code, LABEL)
+    } else {
+        check(code, LABEL)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn expanded_v1_adaptive_open_retry() {
+    use io::ErrorKind::{Other, OutOfMemory};
+
+    check_open(0, true).unwrap();
+    assert_eq!(check_open(2, true).unwrap_err().kind(), OutOfMemory);
+    assert_eq!(check_open(3, true).unwrap_err().kind(), Other);
+    assert_eq!(check_open(2, false).unwrap_err().kind(), Other);
 }
 
 fn check(code: i32, label: &str) -> io::Result<()> {

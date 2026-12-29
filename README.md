@@ -129,6 +129,8 @@ The last argument limits the prompt and reply together. Use `131072` for 128K. F
 
 **[Experimental 512K window](docs/running.md#experimental-512k-window).** Build from source and set both the server and client to `524288`. This requires an SM86 or SM89 GPU with at least 16 GB of VRAM. End-to-end inference at 512K has yet to be tested.
 
+**[Experimental automatic VRAM use · 16/24 GB](docs/running.md#experimental-automatic-vram-use).** Set `$env:QWENSTEIN_ENGINE_AUTO_VRAM = '1'` to try a larger expert budget with the built-in ranking. This option is off by default and awaits testing on physical 16/24 GB cards.
+
 The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account.
 
 ### 3. Send a prompt

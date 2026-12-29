@@ -59,6 +59,8 @@ unsafe extern "C" {
     #[cfg(all(test, windows))]
     pub(super) fn qw_test_history_verify(ctx: *mut c_void) -> c_int;
     #[cfg(test)]
+    pub(super) fn qw_test_expanded_pool_v1(verified: *mut u64) -> c_int;
+    #[cfg(test)]
     pub(super) fn qw_test_qsa_512k(
         batch: i32,
         scores: *mut f32,
@@ -71,6 +73,13 @@ unsafe extern "C" {
     pub(super) fn qw_open_budgeted(
         config: *const Config,
         expert_bytes: u64,
+        out: *mut *mut c_void,
+    ) -> c_int;
+    pub(super) fn qw_open_expanded_v1(
+        config: *const Config,
+        ceiling: u64,
+        actual: *mut u64,
+        selected: *mut u64,
         out: *mut *mut c_void,
     ) -> c_int;
     pub(super) fn qw_open_fixed_geometry(

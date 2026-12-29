@@ -129,6 +129,8 @@ Poslednji argument ograničava ukupnu dužinu upita i odgovora. Za 128K navedite
 
 **[Eksperimentalni kontekst od 512K](docs/running_SR.md#eksperimentalni-kontekst-od-512k).** Izgradite server iz izvornog koda i postavite ograničenje na `524288` na serveru i u klijentu. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Rad modela sa punim kontekstom od 512K još nije proveren.
 
+**[Eksperimentalni automatski izbor budžeta video-memorije · 16/24 GB](docs/running_SR.md#eksperimentalni-automatski-izbor-budžeta-video-memorije).** Za veći budžet eksperata sa ugrađenim profilom postavite `$env:QWENSTEIN_ENGINE_AUTO_VRAM = '1'`. Ova opcija je podrazumevano isključena. Provere na fizičkim karticama sa 16 i 24 GB tek predstoje.
+
 U objavljenom ZIP paketu 0.1.0 posle reda `CPU placement` može doći do pauze bez ispisa. Server proverava datoteke nezavisno od skripte. Verzije izgrađene iz ovog izvornog koda prikazuju napredak provere SHA-256 ili pogodak u kešu. U ZIP paketu napravljenom iz ovog koda server može da koristi rezultat skripte za neizmenjene datoteke na lokalnom NTFS disku pod istim nalogom.
 
 ### 3. Pošaljite prvi upit

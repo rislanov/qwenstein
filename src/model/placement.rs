@@ -4,6 +4,7 @@ use std::{borrow::Cow, fs, io, path::Path};
 pub(super) const CONTROL_LAYERS: usize = 15;
 const DEFAULT_PROFILE: &str = "profiles/default.qprof";
 const BUNDLED_PROFILE: &[u8] = include_bytes!("../../profiles/default.qprof");
+const EXPANDED_PROFILE: &[u8] = include_bytes!("../../profiles/expanded-v1.qprof");
 const SLOT_BYTES: [u64; 3] = [1_835_008, 1_900_544, 2_301_952];
 
 fn default_profile(path: &Path) -> io::Result<Cow<'static, [u8]>> {
@@ -100,6 +101,31 @@ impl Placement {
         Self::parse(BUNDLED_PROFILE, "default.qprof".into())
     }
 
+    // The automatic plan must resolve the same ranking in every working directory.
+    pub fn expanded_profile() -> io::Result<Self> {
+        Self::expanded_v1(EXPANDED_PROFILE)
+    }
+
+    fn expanded_v1(bytes: &[u8]) -> io::Result<Self> {
+        let full = Self::parse(bytes, "embedded:expanded-v1.qprof".into())?;
+        if full.pairs.len() != BLOCKS * EXPERTS || !bytes[8..].starts_with(&BUNDLED_PROFILE[8..]) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "expected a full expanded-v1 ranking with the bundled prefix",
+            ));
+        }
+        Ok(full)
+    }
+
+    pub fn ordered_digest(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        for &(layer, expert) in &self.pairs {
+            hash.update([layer as u8, expert as u8]);
+        }
+        format!("{:x}", hash.finalize())
+    }
+
     fn parse(data: &[u8], name: String) -> io::Result<Self> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid placement profile");
         let [b'Q', b'V', b'2', b'P', a, b, c, d, records @ ..] = data else {
@@ -172,7 +198,7 @@ impl Placement {
                 .sum::<u64>()
     }
 
-    fn spare_bytes(&self) -> u64 {
+    pub fn spare_bytes(&self) -> u64 {
         self.spares
             .into_iter()
             .zip(SLOT_BYTES)
@@ -258,6 +284,69 @@ pub(super) fn pool(layer: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_v1_complete_order_and_limits() {
+        use sha2::{Digest, Sha256};
+
+        let old = Placement::bundled_profile().unwrap();
+        let bytes = EXPANDED_PROFILE;
+        assert_eq!(
+            format!("{:x}", Sha256::digest(bytes)),
+            "151a43454fd1821851dcd223cef3ae257097ba281f570b849184b907f0e0d9ea"
+        );
+        let mut full = Placement::expanded_profile().unwrap();
+        assert_eq!(full.name, "embedded:expanded-v1.qprof");
+        assert_eq!(
+            full.pairs,
+            Placement::parse(bytes, String::new()).unwrap().pairs
+        );
+        assert_eq!(old.pairs.len(), 3642);
+        assert!(full.pairs.starts_with(&old.pairs));
+        assert_eq!(full.pairs.len(), 10240);
+        assert_eq!(
+            full.pairs
+                .iter()
+                .copied()
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            10240
+        );
+        assert_eq!(full.expert_bytes(), 19216 << 20);
+        let mut clipped = full.clone();
+        clipped.fit_expert_budget(6832 << 20).unwrap();
+        assert_eq!(clipped.ordered_digest(), old.ordered_digest());
+        assert!(Placement::expanded_v1(BUNDLED_PROFILE).is_err());
+        let mut data = bytes.to_vec();
+        // Preserve uniqueness and score order so only the prefix check fails.
+        for offset in 0..4 {
+            data.swap(8 + offset, 16 + offset);
+        }
+        assert!(Placement::parse(&data, String::new()).is_ok());
+        assert!(Placement::expanded_v1(&data).is_err());
+        data.copy_from_slice(bytes);
+        let last = data.len() - 8;
+        data.copy_within(last - 8..last, last);
+        assert!(Placement::expanded_v1(&data).is_err());
+        let digest = full.ordered_digest();
+        full.pairs.swap(4000, 4001);
+        assert_ne!(full.ordered_digest(), digest);
+        let reference = full.reserve_from_fit(full.expert_bytes()).unwrap();
+        assert_eq!(reference.counts, [2048, 6144, 2048]);
+        assert_eq!(full.spares, [8, 16, 8]);
+        assert_eq!(full.pairs.len(), 10208);
+        for (group, count) in reference.counts.into_iter().enumerate() {
+            let mut slots: Vec<_> = reference
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(l, _)| pool(*l) == group)
+                .flat_map(|(_, s)| s.iter().copied())
+                .collect();
+            slots.sort_unstable();
+            assert_eq!(slots, (0..count as i32).collect::<Vec<_>>());
+        }
+    }
 
     #[test]
     fn default_profile_prefers_disk_and_only_falls_back_when_missing() {

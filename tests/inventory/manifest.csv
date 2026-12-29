@@ -166,6 +166,7 @@ lib,quant::tests::preserves_native_q8_rounding_and_clears_zero_block_sums,0,loca
 lib,quant::tests::rejects_bad_shapes_and_incompatible_activations_before_native_code,0,local,pass,ordinary
 lib,quant::tests::requires_natural_alignment_for_k_blocks_with_paired_half_scales,0,local,pass,ordinary
 lib,quant::tests::vector_math_handles_in_place_tails_and_invalid_inputs,0,local,pass,ordinary
+lib,runtime::adapt::expanded_v1_adaptive_open_retry,0,local,pass,ordinary
 lib,runtime::adapt::migration_sample_distinguishes_submission_from_publication,0,local,pass,ordinary
 lib,runtime::adapt::fitted_prefill_anchor_keeps_prefill_counts_out_of_decode_learning,0,local,pass,ordinary
 lib,runtime::adapt::adaptive_cache_encoding_rejects_short_payloads,0,local,pass,ordinary
@@ -209,6 +210,7 @@ lib,runtime::engine::c6_tests::doorbell_roundtrip,2,exclusive RTX Ada device and
 lib,runtime::engine::c6_tests::doorbell_stall,2,exclusive RTX Ada device and six physical P-cores,pass,ignored
 lib,runtime::engine::c6_tests::prefill_job_rebind_rejects_used_buffers,2,exclusive target GPU,pass,ignored
 lib,runtime::engine::c6_tests::prefill_job_roundtrip,2,exclusive target GPU,pass,ignored
+lib,runtime::engine::c7_tests::expanded_pool_restore_v1,2,"an exclusive supported CUDA GPU with 10 GiB free and 24 GiB free RAM, no model",pass,ignored
 lib,runtime::engine::c7_tests::fitted_tape,optional,"the pinned long tapes, original GGUF shards and exclusive Ada GPU",pass,experiment
 lib,runtime::engine::c7_tests::fitted_warm_boundaries,optional,original GGUF shards and exclusive Ada GPU,pass,experiment
 lib,runtime::engine::c7_tests::fitted_warm_faults,optional,"W enabled, original GGUF shards and exclusive Ada GPU",pass,experiment
@@ -264,6 +266,7 @@ lib,runtime::engine::route_log::tests::publishes_complete_prefill_and_decode_rec
 lib,runtime::engine::tests::compact_geometry_preserves_prefill_and_adaptive_slots,0,local,pass,ordinary
 lib,runtime::engine::tests::fixed_expert_pools_shrink_with_capacity_at_each_tier,0,local,pass,ordinary
 lib,runtime::engine::tests::geometry_policy,0,local,pass,ordinary
+lib,runtime::engine::tests::expanded_v1_policy_and_cache,0,local,pass,ordinary
 lib,runtime::engine::tests::long_context_geometry,0,local,pass,ordinary
 lib,runtime::engine::tests::load_budget,2,the original GGUF shards and exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::gates::gate_fixed,4,"both pinned GGUF shards, a frozen tape and exclusive Ada GPU",pass,ignored
@@ -278,6 +281,7 @@ lib,runtime::mmvq_tests::paired_gemv_preserves_single_column_results,2,the origi
 lib,runtime::mmvq_tests::prefill_shared_batch_vs_step,2,"original GGUF shards, the fixture and exclusive RTX Ada device",pass,ignored
 lib,runtime::mmvq_tests::prefill_shared_layer0_spike,2,"the layer 0 shared expert capture, original GGUF shards and exclusive RTX Ada device",pass,ignored
 lib,runtime::placement::tests::default_profile_prefers_disk_and_only_falls_back_when_missing,0,local,pass,ordinary
+lib,runtime::placement::tests::expanded_v1_complete_order_and_limits,0,local,pass,ordinary
 lib,runtime::placement::tests::fitted_reserve_keeps_reference_slots_inside_the_static_budget,0,local,pass,ordinary
 lib,runtime::placement::tests::modeled_loss_counts_only_removed_routes,0,local,pass,ordinary
 lib,runtime::placement::tests::reducing_budget_drops_the_tail_in_profile_order,0,local,pass,ordinary

@@ -88,13 +88,28 @@ Tests used a 12 GB RTX 4070 Ti with constrained budgets. Physical 8 GB validatio
 
 ### Experimental 512K window
 
-Build the executable and backend DLL together from the same revision. Use an SM86 or SM89 GPU with at least 16 GB of VRAM. The server uses the same fixed budgets on larger cards. This build does not support RTX 50.
+Build the executable and backend DLL together from the same revision. Use an SM86 or SM89 GPU with at least 16 GB of VRAM. By default, larger cards use the same fixed budgets. This build does not support RTX 50.
 
 On an RTX 4070 Ti with 12 GB, the server [rejected 512K, and a separate manual launch at 128K succeeded](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8181282519). Separate [component tests](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8189106035) verified sparse attention at the last four positions and restored 5,760 MiB of history on the GPU without loading the model. Full 512K inference on 16, 24 and 32 GB cards remains unverified.
 
 Leave `QWENSTEIN_ENGINE_GEOMETRY` unset. Use a separate cache directory. Set the final server argument and client `limit.context` to exactly `524288`. With `limit.output` set to `32768`, the remaining 491,520 tokens include the chat template and tool definitions. A full KV and index history alone takes 5,760 MiB per snapshot. Check `QWENSTEIN_ENGINE_CACHE_RAM` before relying on full-session reuse.
 
-Check `geometry.profile` for `512k` and `geometry.level` for `primary` or `fallback`. After CUDA setup, the server checks for about 14,585 MiB of free VRAM for Primary or 14,073 MiB for Fallback. If neither budget fits, startup fails. The server never shortens the requested window. The bundled profile enables automatic fitted placement. A custom profile or `--adapt 0` uses static placement with the same memory checks. This replaces the previous unqualified floating behavior at exactly 512K. The server rejects `floating`, compact overrides and insufficient memory at this size. To roll back, restart with the previous cache directory and restore the previous limit on both sides.
+With automatic VRAM expansion disabled, check `geometry.profile` for `512k` and `geometry.level` for `primary` or `fallback`. After CUDA setup, the server checks for about 14,585 MiB of free VRAM for Primary or 14,073 MiB for Fallback. If neither budget fits, startup fails. The server never shortens the requested window. The bundled profile enables automatic fitted placement. A custom profile or `--adapt 0` uses static placement with the same memory checks. This replaces the previous unqualified floating behavior at exactly 512K. The server rejects `floating`, compact overrides and insufficient memory at this size. To roll back, restart with the previous cache directory and restore the previous limit on both sides.
+
+### Experimental automatic VRAM use
+
+Build from source. To let the server keep more experts on supported 16 GB and 24 GB GPUs, set `$env:QWENSTEIN_ENGINE_AUTO_VRAM = '1'` before starting it. Use the bundled profile, leave `QWENSTEIN_ENGINE_GEOMETRY` unset and omit `--adapt 0`. Choose the same context on the server and client.
+
+| GPU class | Eligible context sizes |
+|---|---|
+| 16 GB | 128K and 256K |
+| 24 GB | 128K, 256K and 512K |
+
+The 8 GB and 12 GB plans, 512K on 16 GB and other context sizes keep their previous budgets. Larger supported cards use the 24 GB ceiling. After CUDA setup the server chooses a fixed budget in 512 MiB steps and checks available memory again after allocation. It can fall back to the original plan or refuse startup. It never shrinks your context.
+
+Check the server log for `geometry.expanded` set to `true` and `geometry.ranking` set to `embedded:expanded-v1.qprof`. The executable contains the full ranking of 10,240 experts and preserves the original first 3,642 entries. The expanded ranking is independent of the working directory. Keep the original `profiles/default.qprof` in place for disk caching. A missing or false `geometry.expanded` means the original budget applies. Check `geometry.plan_id` and `geometry.reason` for the selection, `expert_budget_bytes` for the expert budget and `geometry.initial_resident_experts` for the count after reserving adaptive slots.
+
+Changing placement can start a cold cache and change generated tokens. [Long-session replay](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8200320525) measured static expert coverage. Speed and memory use on physical 16 GB and 24 GB cards remain unverified. To revert, remove the variable and restart.
 
 ### Testing on a card with 12 GB or more
 

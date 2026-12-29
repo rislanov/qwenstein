@@ -1891,3 +1891,17 @@ fn prefill_gdn_phase_fixture() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires an exclusive supported CUDA GPU with 10 GiB free and 24 GiB free RAM, no model"]
+fn expanded_pool_restore_v1() {
+    let mut verified = 0;
+    // The diagnostic returns after synchronization and writes a single u64.
+    let code = unsafe { ffi::qw_test_expanded_pool_v1(&mut verified) };
+    assert_eq!(code, 0, "expanded pool restore, verified={verified}");
+    assert_eq!(verified, 2 * 7888 * MIB);
+    println!(
+        "qwenstein test evidence {}",
+        serde_json::json!({"pool_slots":4352, "pool_mib":7888, "leases_mib":[1536,2688], "restored_bytes":verified})
+    );
+}
