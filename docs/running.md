@@ -58,7 +58,7 @@ Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '.
 | `--cpu-workers N` | `auto` | Set a positive upper limit on CPU workers for `serve`, `bench` or `kld`. For example, use `--cpu-workers 4`. Omit the flag or pass `auto` to restore automatic selection. |
 | `QWEN_ON_DEMAND` | Off | Set to `1` for experimental on-demand expert loading on eligible warm turns. Unset to roll back. |
 | `QWENSTEIN_LIVE_HARDWARE` | On with live telemetry | Set to `0` before launch to disable the shared Windows CPU, GPU, PCIe and disk sampler. [Measurement scope](../tools/live/README.md#windows-host-counters) |
-| `QWENSTEIN_ENGINE_GEOMETRY` | `fixed` on qualified capacities | Use `floating` only on cards with 12 GB or more. See the test overrides below. |
+| `QWENSTEIN_ENGINE_GEOMETRY` | Automatic by GPU and context size | Use `floating` only on cards with 12 GB or more. See the test overrides below. |
 | `QWENSTEIN_ENGINE_PREFILL_RETRY` | Enabled | Use `0` to diagnose a delayed CPU job without chunk retry. Unset to restore retry. |
 | `QWENSTEIN_ENGINE_BARE_BOOLEAN` | `1` | Use `0` for strict parsing of boolean tool arguments. Set `1` to restore compatible parsing. |
 | `QWENSTEIN_ENGINE_CACHE_RAM` | Minimum of 16 GiB, 25% of RAM and RAM minus GGUF size minus 16 GiB. A zero result from the formula gives a 512 MiB active-session and shared-prefix cache. | Set a limit to fit available RAM, or `0` to disable this tier. Unset to restore the formula. The server pauses RAM cache reuse under system memory pressure. |
@@ -71,9 +71,22 @@ Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '.
 
 The build sets `QWENSTEIN_ENGINE_LIB_DIR` and `QWENSTEIN_GGML_LIB_DIR`.
 
-**Experimental 8 GB profile in this source revision.** On SM 8.6 and 8.9 cards below the 12 GB threshold, use `131072` for both server and client. This limit includes the chat template, tools and output. The server rejects a higher configured limit at startup. Validation on physical 8 GB cards is pending.
+### Experimental 8 GB profile
 
-After CUDA workspace setup the server checks for 6656 MiB free, then tries 6144 MiB. Below that floor, close other GPU applications. The `info` reading precedes workspace allocation. Check `geometry.profile`, `geometry.level`, `prefill_chunk` and `slots_per_pool` in `server policy`. At 128K, prefill uses 4096 tokens per chunk at the primary budget and 2048 at the lower budget. Both keep the full context. At 64K both use 4096.
+Build from source for an 8 GB RTX 30 (SM 8.6) or RTX 40 (SM 8.9). Leave `QWENSTEIN_ENGINE_GEOMETRY` unset. Set the server and client to `131072` tokens for 128K, including the chat template, tool definitions and reply. The server rejects a larger window at startup.
+
+After CUDA workspace setup the server tries Primary first. It switches to Fallback if free VRAM is too low or the primary allocation fails its memory checks. Both keep the requested context. If neither fits, close other GPU applications and restart. The `info` reading precedes workspace allocation.
+
+| `geometry.level` | Free VRAM after setup | `prefill_chunk` at 128K |
+|---|---:|---:|
+| `primary` | 6656 MiB | 4096 |
+| `fallback` | 6144 MiB | 2048 |
+
+At 64K both modes use 4096-token chunks. In `server policy`, check that `geometry.profile` is `8gb`. Inspect `geometry.level`, `geometry.reason`, `prefill_chunk` and `slots_per_pool` to confirm the selection.
+
+Tests used a 12 GB RTX 4070 Ti with constrained budgets. Physical 8 GB validation is pending in [#32](https://github.com/rislanov/qwenstein/issues/32). At 4K, Primary matched 5550 of 5952 top tokens in the diagnostic Quick check, three below the minimum. Both budgets passed the diagnostic Full check.
+
+### Testing on a card with 12 GB or more
 
 To test on a larger card, set `$env:QWENSTEIN_ENGINE_GEOMETRY = '8gb'` before launch. Use `8gb-fallback` to force the lower budget or `fixed-4k` for the standard budget with 4096-token chunks. Use a separate cache directory for each run. Remove the variable and restart to restore automatic selection.
 

@@ -27,7 +27,7 @@ Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we
 | RAM | Tested with 64 GB only. The prompt cache can use up to 16 GiB of RAM. |
 | Disk | 35.2 GB for the model, plus build space. The disk cache limit is the smaller of 32 GiB and 10% of free space at startup. |
 
-**Testing an 8 GB card?** Build this revision from source. The experimental RTX 30 and 40 profile targets 128K. Use `131072` on both server and client, leaving room for output. [Test limits and instructions](docs/running.md#settings-and-rollback)
+**Experimental 8 GB support for RTX 30 and 40.** Build from source using the instructions below. Set both server and client to `131072` tokens (128K, including output). The server selects Primary or Fallback automatically. Tests used a 12 GB card with a limited memory budget. [Setup and limitations](docs/running.md#settings-and-rollback)
 
 The default cache directory is `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Change the limits or disable caching](docs/running.md#settings-and-rollback)
 
@@ -125,7 +125,7 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 & $exe serve $first $second 8080 131072
 ```
 
-The last argument sets the total token budget for the prompt and reply. Use `131072` for 128K or `262144` for 256K.
+The last argument limits the prompt and reply together. Use `131072` for 128K. For 256K (`262144`), use a card with at least 12 GB of VRAM.
 
 The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account.
 

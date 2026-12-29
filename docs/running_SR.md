@@ -58,7 +58,7 @@ Postavite promenljive pre pokretanja. Na primer, `$env:QWENSTEIN_ENGINE_CACHE_DI
 | `--cpu-workers N` | `auto` | Ograničava broj radnih niti procesora za `serve`, `bench` i `kld`. Navedite pozitivan ceo broj, na primer `--cpu-workers 4`. Za automatski izbor izostavite opciju ili navedite `auto`. |
 | `QWEN_ON_DEMAND` | Isključeno | Postavite `1` za eksperimentalno učitavanje eksperata na zahtev pri nastavku sesije kada su ispunjeni uslovi. Uklonite promenljivu za povratak. |
 | `QWENSTEIN_LIVE_HARDWARE` | Uključeno uz telemetriju uživo | Pre pokretanja postavite `0` da isključite zajedničko uzorkovanje podataka o CPU-u, GPU-u, PCIe vezi i disku na Windowsu. [Obuhvat merenja](../tools/live/README_SR.md#sistemski-brojači-windowsa) |
-| `QWENSTEIN_ENGINE_GEOMETRY` | `fixed` za proverene kapacitete | Koristite `floating` samo na karticama sa najmanje 12 GB. Opcije za testiranje su opisane ispod. |
+| `QWENSTEIN_ENGINE_GEOMETRY` | Automatski prema kartici i veličini konteksta | Koristite `floating` samo na karticama sa najmanje 12 GB. Opcije za testiranje su opisane ispod. |
 | `QWENSTEIN_ENGINE_PREFILL_RETRY` | Uključeno | Koristite `0` za dijagnostiku kašnjenja CPU zadatka bez ponavljanja bloka. Uklonite promenljivu za povratak. |
 | `QWENSTEIN_ENGINE_BARE_BOOLEAN` | `1` | Za strogo tumačenje logičkih vrednosti u pozivima alata koristite `0`. Za kompatibilno tumačenje postavite `1`. |
 | `QWENSTEIN_ENGINE_CACHE_RAM` | Najmanja vrednost između 16 GiB, 25% RAM-a i ukupnog RAM-a umanjenog za veličinu GGUF datoteka i 16 GiB. Ako je rezultat nula, keš aktivne sesije i zajedničkih prefiksa iznosi 512 MiB. | Prilagodite granicu dostupnom RAM-u ili unesite `0` za isključivanje. Uklonite promenljivu da vratite formulu. Pri nedostatku sistemske memorije server privremeno obustavlja ponovno korišćenje RAM keša. |
@@ -71,9 +71,22 @@ Postavite promenljive pre pokretanja. Na primer, `$env:QWENSTEIN_ENGINE_CACHE_DI
 
 Sistem za izgradnju postavlja `QWENSTEIN_ENGINE_LIB_DIR` i `QWENSTEIN_GGML_LIB_DIR`.
 
-**Eksperimentalni profil za 8 GB u ovoj verziji izvornog koda.** Na karticama SM 8.6 i 8.9 ispod praga od 12 GB podesite `131072` na serveru i klijentu. Ograničenje uključuje šablon razgovora, alate i odgovor. Server odbija pokretanje ako je vrednost veća. Provera na fizičkim karticama sa 8 GB tek predstoji.
+### Eksperimentalni profil za 8 GB
 
-Posle pripreme radnih bafera CUDA server proverava da li je slobodno 6656 MiB, a zatim pokušava sa 6144 MiB. Ako je dostupno manje memorije, zatvorite druge programe koji koriste GPU. Komanda `info` meri memoriju pre dodele bafera. U zapisu `server policy` proverite `geometry.profile`, `geometry.level`, `prefill_chunk` i `slots_per_pool`. Pri 128K server obrađuje upit u blokovima od 4096 tokena sa osnovnim budžetom i 2048 sa manjim budžetom. Oba režima čuvaju ceo kontekst. Pri 64K oba koriste blokove od 4096 tokena.
+Za RTX 30 (SM 8.6) ili RTX 40 (SM 8.9) sa 8 GB izgradite server iz izvornog koda. Ostavite promenljivu `QWENSTEIN_ENGINE_GEOMETRY` nepodešenu. Za 128K podesite server i klijent na `131072` tokena, uključujući šablon razgovora, opise alata i odgovor. Server pri pokretanju odbija veći prozor.
+
+Posle pripreme CUDA bafera server prvo pokušava da koristi Primary. Ako nema dovoljno slobodne video-memorije ili provera pri dodeli memorije ne uspe, server pokušava da koristi Fallback. Oba režima zadržavaju traženu veličinu konteksta. Ako nema mesta ni za jedan, zatvorite druge aplikacije koje koriste GPU i ponovo pokrenite server. Komanda `info` očitava memoriju pre dodele bafera.
+
+| `geometry.level` | Slobodna video-memorija posle pripreme | `prefill_chunk` pri 128K |
+|---|---:|---:|
+| `primary` | 6656 MiB | 4096 |
+| `fallback` | 6144 MiB | 2048 |
+
+Pri 64K oba režima koriste blokove od 4096 tokena. U zapisu `server policy` proverite da li je `geometry.profile` podešen na `8gb`. Izabrane parametre i razlog izbora prikazuju `geometry.level`, `geometry.reason`, `prefill_chunk` i `slots_per_pool`.
+
+Testovi su izvedeni na RTX 4070 Ti sa 12 GB uz ograničen budžet memorije. Provera na fizičkim karticama sa 8 GB ostaje otvorena u [#32](https://github.com/rislanov/qwenstein/issues/32). Pri 4K u dijagnostičkom testu Quick režim Primary je imao 5550 od 5952 podudaranja za top-1, tri manje od minimuma. Oba režima su prošla dijagnostički test Full.
+
+### Provera na kartici sa najmanje 12 GB
 
 Za proveru na većoj kartici pre pokretanja postavite `$env:QWENSTEIN_ENGINE_GEOMETRY = '8gb'`. Vrednost `8gb-fallback` bira manji budžet, a `fixed-4k` zadržava standardni budžet uz blokove od 4096 tokena. Koristite poseban direktorijum keša za svako pokretanje. Za povratak na automatski izbor uklonite promenljivu i ponovo pokrenite server.
 
