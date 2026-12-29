@@ -702,3 +702,118 @@ fn topk_matches_heap() {
         serde_json::json!({"rows": comparisons})
     );
 }
+
+// One synthetic layer at the last four positions of a 512K window. Integer
+// index dots force exact ties, including ties across the 512th group.
+#[test]
+#[ignore = "requires an exclusive supported CUDA GPU, no model"]
+fn qsa_512k_groups() {
+    const GROUPS: usize = 131_072;
+    const COLS: usize = 4;
+    let scale = (INDEX_WIDTH as f64).sqrt().recip() as f32;
+    let mut scores = vec![f32::NAN; COLS * GROUPS];
+    let mut rows = vec![[-1i32; ROWS + 2]; COLS];
+    let mut output = vec![f32::NAN; COLS * ATTENTION];
+
+    for batch in [false, true] {
+        // The diagnostic copies four score rows, four (IDs, count, contiguous)
+        // records and four attention vectors back before returning.
+        let status = unsafe {
+            ffi::qw_test_qsa_512k(
+                i32::from(batch),
+                scores.as_mut_ptr(),
+                rows.as_mut_ptr().cast(),
+                output.as_mut_ptr(),
+            )
+        };
+        assert_eq!(status, 0, "QSA 512K batch={batch}");
+        let mut max_error = 0.0_f64;
+        for col in 0..COLS {
+            let end = 524_288 - 3 + col;
+            let groups = end / 4;
+            let rank = |g: usize| {
+                if col == 0 {
+                    0
+                } else {
+                    match g {
+                        0 => 512,
+                        65_535 => 513,
+                        65_536 => 514,
+                        131_071 => 515,
+                        _ => g % 251 + 1,
+                    }
+                }
+            };
+            if col == COLS - 1 {
+                assert!((65_536..groups).all(|g| rank(g) != rank(g - 65_536)));
+            }
+            for g in 0..groups {
+                let expected = rank(g) as f32 * scale;
+                assert_eq!(
+                    scores[col * GROUPS + g],
+                    expected,
+                    "batch={batch} col={col} group={g}"
+                );
+            }
+            if groups < GROUPS {
+                assert!(
+                    scores[col * GROUPS + groups].is_nan(),
+                    "scored an incomplete group"
+                );
+            }
+            let mut order: Vec<_> = (0..groups).collect();
+            order.sort_unstable_by_key(|&g| (std::cmp::Reverse(rank(g)), g));
+            order.truncate(512);
+            order.sort_unstable();
+            let selected: Vec<_> = order
+                .into_iter()
+                .flat_map(|g| 4 * g..4 * g + 4)
+                .chain(groups * 4..end)
+                .collect();
+            assert_eq!(rows[col][ROWS], selected.len() as i32);
+            assert_eq!(rows[col][ROWS + 1], 0);
+            for (i, &row) in selected.iter().enumerate() {
+                assert_eq!(rows[col][i], row as i32, "batch={batch} col={col} slot={i}");
+            }
+
+            // Independent FP64 softmax and gated weighted sum on the reference
+            // rows. The query has one nonzero coordinate (+/-16), scaled by 1/16.
+            for head in 0..QUERY_HEADS {
+                let kv = head / 8;
+                let sign = if head % 2 == 0 { 1.0 } else { -1.0 };
+                let gate = (head % 3) as f64 - 1.0;
+                let mut sum = [0.0_f64; HEAD_WIDTH];
+                let mut mass = 0.0;
+                for &row in &selected {
+                    let key = (((row ^ (row >> 16)) + kv) % 5) as f64 - 2.0;
+                    let weight = (sign * key).exp();
+                    mass += weight;
+                    for (lane, value) in sum.iter_mut().enumerate() {
+                        let channel = kv * HEAD_WIDTH + lane;
+                        let code =
+                            (13 * row + 7 * (row >> 8) + 11 * (row >> 16) + 3 * channel) % 127;
+                        *value += weight * (code as f64 - 63.0) / 64.0;
+                    }
+                }
+                for (lane, value) in sum.iter().enumerate() {
+                    let expected = value / mass / (1.0 + (-gate).exp());
+                    let actual = output[col * ATTENTION + head * HEAD_WIDTH + lane] as f64;
+                    let error = (actual - expected).abs();
+                    assert!(
+                        error <= 1e-6,
+                        "batch={batch} col={col} head={head} lane={lane}: {actual} vs {expected}, abs_error={error}"
+                    );
+                    max_error = max_error.max(error);
+                }
+            }
+        }
+        println!(
+            "qwenstein test evidence {}",
+            serde_json::json!({
+                "batch":batch, "groups":GROUPS, "positions":COLS,
+                "rows":rows.iter().map(|r| r[ROWS]).collect::<Vec<_>>(),
+                "max_abs_error": max_error
+            })
+        );
+    }
+}

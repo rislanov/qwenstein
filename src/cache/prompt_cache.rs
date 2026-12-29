@@ -393,7 +393,17 @@ fn prefix_cuts_require_a_full_segment() {
 #[cfg(any(windows, feature = "ci-stubs"))]
 #[test]
 fn cache_history_layout_retains_only_complete_index_groups() {
-    for (position, expected) in [(0, 0), (1, 10_880), (3, 32_640), (4, 46_080), (5, 56_960)] {
+    for (position, expected) in [
+        (0, 0),
+        (1, 10_880),
+        (3, 32_640),
+        (4, 46_080),
+        (5, 56_960),
+        // Last position below 4 GiB, first above it and the full 512K history.
+        (372_827, 4_294_965_120),
+        (372_828, 4_294_978_560),
+        (524_288, 6_039_797_760),
+    ] {
         assert_eq!(cache_history_layout_bytes(position), expected);
         assert_eq!(history_bytes(position as usize), expected);
     }

@@ -22,6 +22,8 @@ mod route_log;
 const MIB: u64 = 1024 * 1024;
 const COMPACT_GEOMETRY_BYTES: u64 = 6656 * MIB;
 const PRIMARY_GEOMETRY_BYTES: u64 = 10_998_136_832;
+// First experimental 512K tier. Keep the same fixed budget on larger cards.
+const LONG_GEOMETRY_BYTES: u64 = PRIMARY_GEOMETRY_BYTES + 4096 * MIB;
 // WDDM can reduce the process budget after committing the arena.
 const FIXED_GEOMETRY_WDDM_RESERVE: u64 = 384 * MIB;
 const FIT_EXPERT_BUDGET: u32 = 1;
@@ -49,11 +51,26 @@ enum Geometry {
     Floating,
     Fixed,
     Fixed4K,
+    Long { chunk_4k: bool },
     Compact,
     CompactFallback,
 }
 
 impl Geometry {
+    fn check_long_context_device(total_bytes: u64) -> io::Result<()> {
+        // Allow the same 256 MiB reporting variance as native device selection.
+        if total_bytes < (16 * 1024 - 256) * MIB {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!(
+                    "experimental 512K requires a 16 GB or larger GPU (reported {} MiB). Use 262144 on 12 GB or 131072 on 8 GB",
+                    total_bytes / MIB
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     fn select(
         fixed: bool,
         compact_device: bool,
@@ -82,6 +99,16 @@ impl Geometry {
                 "the experimental 8 GB profile allows at most 131072 tokens including output",
             ));
         }
+        if fixed && capacity == Session::LONG_CONTEXT {
+            if policy == Self::Floating {
+                return Err(invalid(
+                    "experimental 512K requires fixed geometry. Unset QWENSTEIN_ENGINE_GEOMETRY",
+                ));
+            }
+            return Ok(Self::Long {
+                chunk_4k: policy == Self::Fixed4K,
+            });
+        }
         Ok(policy)
     }
 
@@ -90,7 +117,10 @@ impl Geometry {
     }
 
     fn prefill_chunk(self, capacity: u32) -> u32 {
-        if self.compact() || self == Self::Fixed4K || capacity < 8192 {
+        if self.compact()
+            || matches!(self, Self::Fixed4K | Self::Long { chunk_4k: true })
+            || capacity < 8192
+        {
             4096
         } else {
             8192
@@ -100,6 +130,7 @@ impl Geometry {
     fn admission(self, capacity: u32) -> Option<GeometryAdmission> {
         let (primary_free_bytes, wddm_reserve_bytes) = match self {
             Self::Floating => return None,
+            Self::Long { .. } => (LONG_GEOMETRY_BYTES, FIXED_GEOMETRY_WDDM_RESERVE),
             Self::Fixed | Self::Fixed4K => (PRIMARY_GEOMETRY_BYTES, fixed_wddm_reserve(capacity)),
             Self::Compact | Self::CompactFallback => {
                 (COMPACT_GEOMETRY_BYTES, FIXED_GEOMETRY_WDDM_RESERVE)
@@ -193,7 +224,11 @@ impl GeometryAdmission {
         let primary = self.selected_free_bytes == self.primary_free_bytes;
         serde_json::json!({
             "mode": "fixed",
-            "profile": if self.policy.compact() { "8gb" } else { "standard" },
+            "profile": match self.policy {
+                Geometry::Compact | Geometry::CompactFallback => "8gb",
+                Geometry::Long { .. } => "512k",
+                _ => "standard",
+            },
             "level": if primary { "primary" } else { "fallback" },
             "reason": if primary { "primary-admitted" }
                 else if self.policy == Geometry::CompactFallback { "forced-fallback" }
@@ -338,6 +373,8 @@ pub struct Session<'a> {
 }
 
 impl<'a> Session<'a> {
+    pub(crate) const LONG_CONTEXT: u32 = 524_288;
+
     pub(crate) fn fixed_geometry_rejected(error: &io::Error) -> bool {
         error
             .get_ref()
@@ -634,6 +671,72 @@ mod tests {
             Geometry::Floating
         );
         assert!(Geometry::select(false, true, 524288, None).is_err());
+    }
+
+    #[test]
+    fn long_context_geometry() -> io::Result<()> {
+        let capacity = 524_288;
+        for total in [8192 * MIB, 12288 * MIB, 16128 * MIB - 1] {
+            assert_eq!(
+                Geometry::check_long_context_device(total)
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::Unsupported
+            );
+        }
+        for total in [16128, 16384, 24576, 32768] {
+            Geometry::check_long_context_device(total * MIB)?;
+        }
+        let select = |value: Option<&str>| {
+            Geometry::select(true, false, capacity, value.map(std::ffi::OsStr::new))
+        };
+        let policy = select(None)?;
+        assert_eq!(select(Some("fixed"))?, policy);
+        assert_eq!(policy.prefill_chunk(capacity), 8192);
+        assert_eq!(select(Some("fixed-4k"))?.prefill_chunk(capacity), 4096);
+        let mut receipt = policy.admission(capacity).unwrap();
+        assert_eq!(receipt.primary_free_bytes, 15_293_104_128);
+        assert_eq!(receipt.wddm_reserve_bytes, 384 * MIB);
+        assert_eq!(
+            select(Some("fixed-4k"))?
+                .admission(capacity)
+                .unwrap()
+                .primary_free_bytes,
+            receipt.primary_free_bytes
+        );
+        for setting in ["floating", "8gb", "8gb-fallback"] {
+            assert!(select(Some(setting)).is_err());
+        }
+        // The diagnostic loader retains the ordinary 4K override at this capacity.
+        assert_eq!(
+            Geometry::select(
+                false,
+                false,
+                capacity,
+                Some(std::ffi::OsStr::new("fixed-4k"))
+            )?,
+            Geometry::Fixed4K
+        );
+        // Linear estimate from the 128K control. Actual slot counts depend on the
+        // native layout and are not hardware acceptance criteria.
+        for (level, free, expected) in [
+            ("primary", 15_293_104_128, [551, 1576, 535]),
+            ("fallback", 14_756_233_216, [484, 1410, 492]),
+        ] {
+            receipt.actual_free_bytes = free;
+            receipt.selected_free_bytes = free;
+            assert_eq!(receipt.log()["level"], level);
+            assert_eq!(receipt.log()["profile"], "512k");
+            let budget = 5_475_993_344 + (free - PRIMARY_GEOMETRY_BYTES)
+                - u64::from(capacity - 131_072) * 11_528;
+            assert!(budget >= 2688 * MIB);
+            let mut placement = Placement::bundled_profile()?;
+            placement.fit_expert_budget(budget)?;
+            assert_eq!(placement.reserve_from_fit(budget)?.counts, expected);
+            assert_eq!(placement.spares, [8, 16, 8]);
+            assert!(!placement.counts().contains(&0));
+        }
+        Ok(())
     }
 
     #[test]

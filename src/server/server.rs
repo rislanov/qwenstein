@@ -71,12 +71,26 @@ pub enum ServeMode {
 }
 
 impl ServeMode {
-    fn select(self, capacity: u32) -> Self {
-        match self {
-            Self::Auto if Session::exact_fitted_capacity(capacity) => Self::Fitted,
-            Self::Auto => Self::Static,
-            mode => mode,
+    fn select(
+        self,
+        capacity: u32,
+        bundled: impl FnOnce() -> io::Result<bool>,
+    ) -> io::Result<(Self, &'static str)> {
+        if self != Self::Auto {
+            return Ok((self, "explicit"));
         }
+        if !Session::exact_fitted_capacity(capacity) {
+            return Ok((Self::Static, "unqualified-capacity"));
+        }
+        if !bundled()? {
+            return Ok((Self::Static, "custom-profile"));
+        }
+        let reason = if capacity == Session::LONG_CONTEXT {
+            "experimental-512k"
+        } else {
+            "qualified-capacity"
+        };
+        Ok((Self::Fitted, reason))
     }
 
     fn allows_fitted_fallback(self, error: &io::Error) -> bool {
@@ -197,16 +211,40 @@ fn gate_build_linker_path_does_not_override_runtime_policy() {
 fn gate_defaults_are_capacity_scoped_and_explicit_modes_win() {
     use ServeMode::*;
 
-    for capacity in [4095, 262_145, 524_288] {
-        assert_eq!(Auto.select(capacity), Static, "capacity {capacity}");
+    for capacity in [4095, 262_145, 524_287, 524_289, 1_048_576] {
+        assert_eq!(
+            Auto.select(capacity, || unreachable!()).unwrap(),
+            (Static, "unqualified-capacity"),
+            "capacity {capacity}"
+        );
     }
     for capacity in [
-        4096, 4097, 32_768, 65_536, 98_304, 100_000, 131_072, 196_608, 262_144,
+        4096, 4097, 32_768, 65_536, 98_304, 100_000, 131_072, 196_608, 262_144, 524_288,
     ] {
-        assert_eq!(Auto.select(capacity), Fitted, "capacity {capacity}");
-        assert_eq!(Static.select(capacity), Static, "capacity {capacity}");
+        let reason = if capacity == 524_288 {
+            "experimental-512k"
+        } else {
+            "qualified-capacity"
+        };
+        assert_eq!(
+            Auto.select(capacity, || Ok(true)).unwrap(),
+            (Fitted, reason)
+        );
+        assert_eq!(
+            Auto.select(capacity, || Ok(false)).unwrap(),
+            (Static, "custom-profile")
+        );
+        assert_eq!(
+            Static.select(capacity, || unreachable!()).unwrap(),
+            (Static, "explicit")
+        );
     }
-    assert_eq!(Fitted.select(131_072), Fitted);
+    for capacity in [131_072, 524_288] {
+        assert_eq!(
+            Fitted.select(capacity, || unreachable!()).unwrap(),
+            (Fitted, "explicit")
+        );
+    }
 }
 
 #[cfg(test)]
@@ -237,22 +275,7 @@ pub fn serve_with_mode(
     let idle_interval = idle_interval()?;
     let capacity = u32::try_from(context)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid context"))?;
-    let mut mode = requested.select(capacity);
-    let mut reason = if requested == ServeMode::Auto {
-        "unqualified-capacity"
-    } else {
-        "explicit"
-    };
-    if requested == ServeMode::Auto && mode == ServeMode::Fitted {
-        reason = if !Session::fitted_profile_matches()? {
-            "custom-profile"
-        } else {
-            "qualified-capacity"
-        };
-        if reason != "qualified-capacity" {
-            mode = ServeMode::Static;
-        }
-    }
+    let (mut mode, mut reason) = requested.select(capacity, Session::fitted_profile_matches)?;
     let explicit_ram = cache_setting("QWENSTEIN_ENGINE_CACHE_RAM")?;
     // A machine too small for the multi-session default keeps the
     // active-session and shared-prefix cache instead of losing both.

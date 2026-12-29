@@ -348,3 +348,10 @@ int qw_qsa_batch_attend(qw_ctx& ctx, QsaTile& tile, void* packed, int layer, int
     return qw_mmq(GGML_TYPE_Q8_0, ctx.dense[layer + 1][QsaOut], packed,
                    tile.output, qsa_width, rows, qsa_values, stream);
 }
+
+// Test the prefill scoring kernel in isolation, without projections or model weights.
+void qw_test_fused_scores(QvDev* dev, const QsaScratch* scratch, QsaCache cache,
+                          float* scores, int groups, int rows, cudaStream_t stream) {
+    const dim3 grid((groups + 127) / 128, (rows + 15) / 16);
+    fused_scores<16><<<grid, 256, 0, stream>>>(scratch->index_query[0], cache.pool, scores, rows, groups, dev);
+}

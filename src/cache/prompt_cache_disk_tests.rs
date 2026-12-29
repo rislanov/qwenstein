@@ -1,4 +1,4 @@
-//! File-format and publication tests. No device context or real user cache.
+//! Isolated archive tests. Only the ignored 512K case uses CUDA on Windows.
 use super::*;
 use std::process::{self, Command};
 
@@ -262,4 +262,144 @@ fn incompatible_identity_and_state_size_force_cold_open() {
     }
     dir.open().store(&entry).unwrap();
     dir.verify();
+}
+
+// The archive interleaves KV and index per layer. Device storage instead holds
+// all KV layers followed by all index layers. Check the permutation independently.
+const LONG_IDS: usize = 524_288;
+const LONG_BYTES: usize = 5_760 << 20;
+
+fn history_pattern(offset: usize, data: &mut [u8]) {
+    const KV: usize = 544 << 20;
+    const INDEX: usize = 32 << 20;
+    assert!(offset.is_multiple_of(8) && data.len().is_multiple_of(8));
+    for (i, bytes) in data.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        let pos = offset + i * 8;
+        let layer = pos / (KV + INDEX);
+        let within = pos % (KV + INDEX);
+        let device = if within < KV {
+            layer * KV + within
+        } else {
+            10 * KV + layer * INDEX + within - KV
+        };
+        let word = (device as u64 / 8 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        bytes.copy_from_slice(&word.to_le_bytes());
+    }
+}
+
+#[cfg(windows)]
+fn device_history(save: bool, transfer: impl FnMut(&mut [u8]) -> io::Result<()>) -> io::Result<()> {
+    use super::super::{Context, ffi, status};
+    let mut raw = std::ptr::null_mut();
+    status(
+        unsafe { ffi::qw_test_history_open(i32::from(save), &mut raw) },
+        "open isolated KV/index storage",
+    )?;
+    // Only the history transfer and cleanup operations use this minimal context.
+    let ctx = Context(std::ptr::NonNull::new(raw).unwrap(), None);
+    let staging = prompt_cache::Staging::for_context(ctx.0.as_ptr(), 256 << 20)?.unwrap();
+    staging.stream_history(ctx.0.as_ptr(), save, LONG_IDS, transfer)?;
+    if !save {
+        status(
+            unsafe { ffi::qw_test_history_verify(ctx.0.as_ptr()) },
+            "compare restored device bytes",
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires 8 GiB free temporary disk space and an exclusive GPU on Windows"]
+fn history_512k_round_trip() -> io::Result<()> {
+    let dir = Scratch::new();
+    #[cfg(windows)]
+    assert!(
+        volume_free(&dir.0)? >= 8 << 30,
+        "insufficient temporary disk space"
+    );
+    assert_eq!(prompt_cache::history_bytes(LONG_IDS), LONG_BYTES);
+    let open = || Archive::open(&dir.0, KEY, LONG_IDS, 4, 6 << 30);
+    let ids: Vec<_> = (0..LONG_IDS).map(|i| (i % 100_003) as u32).collect();
+    let point = Point {
+        position: LONG_IDS,
+        kind: Kind::Answer,
+        state: vec![1, 3, 5, 7],
+        adapt: None,
+    };
+    let mut cache = open()?;
+    let mut expected = vec![0; 4 << 20];
+    cache.write_record(&ids, std::slice::from_ref(&point), Some("512k"), |file| {
+        #[cfg(windows)]
+        device_history(true, |bytes| file.write_all(bytes))?;
+        #[cfg(not(windows))]
+        for offset in (0..LONG_BYTES).step_by(expected.len()) {
+            history_pattern(offset, &mut expected);
+            file.write_all(&expected)?;
+        }
+        Ok(())
+    })?;
+    assert_eq!(cache.records.len(), 1);
+    drop(cache);
+
+    let mut cache = open()?;
+    assert_eq!(cache.records.len(), 1);
+    let path = cache.records[0].path.clone();
+    let mut record = cache.read(0, 0)?.expect("missing or invalid 512K record");
+    assert_eq!(record.ids, ids);
+    assert_eq!(record.point.position, LONG_IDS);
+    assert_eq!(record.point.state, point.state);
+    assert_eq!(record.owner.as_deref(), Some("512k"));
+    let start = record.file.stream_position()?;
+    assert_eq!(record.file.metadata()?.len(), start + LONG_BYTES as u64);
+    let mut offset = 0;
+    let mut receive = |data: &mut [u8]| -> io::Result<()> {
+        record.file.read_exact(data)?;
+        for chunk in data.chunks(expected.len()) {
+            let reference = &mut expected[..chunk.len()];
+            history_pattern(offset, reference);
+            if chunk != reference {
+                let first = chunk
+                    .iter()
+                    .zip(reference)
+                    .position(|(a, b)| *a != *b)
+                    .unwrap();
+                return Err(io::Error::other(format!(
+                    "history mismatch at byte {}",
+                    offset + first
+                )));
+            }
+            offset += chunk.len();
+        }
+        Ok(())
+    };
+    #[cfg(windows)]
+    device_history(false, &mut receive)?;
+    #[cfg(not(windows))]
+    {
+        let mut data = vec![0; 3 << 20];
+        for _ in 0..LONG_BYTES / data.len() {
+            receive(&mut data)?;
+        }
+    }
+    assert_eq!(offset, LONG_BYTES);
+    assert_eq!(record.file.read(&mut [0])?, 0);
+    drop(record);
+
+    // The checksum must cover data beyond the 32-bit file-offset boundary.
+    let mut file = OpenOptions::new().read(true).write(true).open(&path)?;
+    let at = start + (1u64 << 32) + 17;
+    file.seek(SeekFrom::Start(at))?;
+    let mut byte = [0];
+    file.read_exact(&mut byte)?;
+    file.seek(SeekFrom::Start(at))?;
+    file.write_all(&[byte[0] ^ 1])?;
+    file.sync_all()?;
+    drop(file);
+    assert!(cache.read(0, 0)?.is_none());
+    assert!(!path.try_exists()?);
+    println!(
+        "qwenstein test evidence {}",
+        json!({"history_bytes": offset, "corruption_rejected": true, "device_round_trip": cfg!(windows)})
+    );
+    Ok(())
 }

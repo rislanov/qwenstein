@@ -193,6 +193,8 @@ typedef struct {
 QW_API int qw_check_device(void);
 // Validate the device and report whether its total VRAM requires the 8 GB profile.
 QW_API int qw_device_profile(uint32_t* compact);
+// Report device capacity independently of the free-memory admission check.
+QW_API int qw_device_memory(uint32_t* compact, uint64_t* total_bytes);
 QW_API int qw_open(const qw_config*, qw_ctx**);
 QW_API void qw_close(qw_ctx*);
 // A null context reports the current CUDA device before opening an executor.

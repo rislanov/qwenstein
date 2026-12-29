@@ -2,7 +2,7 @@
 
 [English](running.md) · [Русский](running_RU.md) · [Srpski](running_SR.md)
 
-Posle [izgradnje](development_SR.md) i [obnove ulaza](model_SR.md) pokrenite iz korena repozitorijuma u PowerShell-u. Poslednji argument ograničava ulaz i odgovor zajedno (4096–262144 ID-jeva).
+Posle [izgradnje](development_SR.md) i [obnove ulaza](model_SR.md) pokrenite iz korena repozitorijuma u PowerShell-u. Poslednji argument ograničava ulaz i odgovor zajedno (obično 4096–262144 ID-jeva, za eksperiment ispod tačno 524288).
 
 ```powershell
 $model = '..\qwenstein-artifacts\252c8a4e'
@@ -58,7 +58,7 @@ Postavite promenljive pre pokretanja. Na primer, `$env:QWENSTEIN_ENGINE_CACHE_DI
 | `--cpu-workers N` | `auto` | Ograničava broj radnih niti procesora za `serve`, `bench` i `kld`. Navedite pozitivan ceo broj, na primer `--cpu-workers 4`. Za automatski izbor izostavite opciju ili navedite `auto`. |
 | `QWEN_ON_DEMAND` | Isključeno | Postavite `1` za eksperimentalno učitavanje eksperata na zahtev pri nastavku sesije kada su ispunjeni uslovi. Uklonite promenljivu za povratak. |
 | `QWENSTEIN_LIVE_HARDWARE` | Uključeno uz telemetriju uživo | Pre pokretanja postavite `0` da isključite zajedničko uzorkovanje podataka o CPU-u, GPU-u, PCIe vezi i disku na Windowsu. [Obuhvat merenja](../tools/live/README_SR.md#sistemski-brojači-windowsa) |
-| `QWENSTEIN_ENGINE_GEOMETRY` | Automatski prema kartici i veličini konteksta | Koristite `floating` samo na karticama sa najmanje 12 GB. Opcije za testiranje su opisane ispod. |
+| `QWENSTEIN_ENGINE_GEOMETRY` | Automatski prema kartici i veličini konteksta | Koristite `floating` samo na karticama sa najmanje 12 GB, osim pri 512K. Opcije za testiranje su opisane ispod. |
 | `QWENSTEIN_ENGINE_PREFILL_RETRY` | Uključeno | Koristite `0` za dijagnostiku kašnjenja CPU zadatka bez ponavljanja bloka. Uklonite promenljivu za povratak. |
 | `QWENSTEIN_ENGINE_BARE_BOOLEAN` | `1` | Za strogo tumačenje logičkih vrednosti u pozivima alata koristite `0`. Za kompatibilno tumačenje postavite `1`. |
 | `QWENSTEIN_ENGINE_CACHE_RAM` | Najmanja vrednost između 16 GiB, 25% RAM-a i ukupnog RAM-a umanjenog za veličinu GGUF datoteka i 16 GiB. Ako je rezultat nula, keš aktivne sesije i zajedničkih prefiksa iznosi 512 MiB. | Prilagodite granicu dostupnom RAM-u ili unesite `0` za isključivanje. Uklonite promenljivu da vratite formulu. Pri nedostatku sistemske memorije server privremeno obustavlja ponovno korišćenje RAM keša. |
@@ -85,6 +85,16 @@ Posle pripreme CUDA bafera server prvo pokušava da koristi Primary. Ako nema do
 Pri 64K oba režima koriste blokove od 4096 tokena. U zapisu `server policy` proverite da li je `geometry.profile` podešen na `8gb`. Izabrane parametre i razlog izbora prikazuju `geometry.level`, `geometry.reason`, `prefill_chunk` i `slots_per_pool`.
 
 Testovi su izvedeni na RTX 4070 Ti sa 12 GB uz ograničen budžet memorije. Provera na fizičkim karticama sa 8 GB ostaje otvorena u [#32](https://github.com/rislanov/qwenstein/issues/32). Pri 4K u dijagnostičkom testu Quick režim Primary je imao 5550 od 5952 podudaranja za top-1, tri manje od minimuma. Oba režima su prošla dijagnostički test Full.
+
+### Eksperimentalni kontekst od 512K
+
+Izgradite izvršnu datoteku i DLL iz iste revizije izvornog koda. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Na karticama većeg kapaciteta server za sada koristi iste fiksne budžete. Ova verzija ne podržava RTX 50.
+
+Na kartici RTX 4070 Ti sa 12 GB server je [odbio pokretanje sa 512K, a zasebno ručno pokretanje sa 128K je uspelo](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8181282519). U [zasebnim testovima](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8189106035) bez učitavanja modela proverili smo mehanizam retke pažnje na poslednje četiri pozicije i obnovili 5760 MiB istorije na GPU-u. Rad modela sa punim kontekstom od 512K na karticama sa 16, 24 i 32 GB još nije proveren.
+
+Ostavite `QWENSTEIN_ENGINE_GEOMETRY` nepodešenom. Koristite poseban direktorijum keša. Postavite poslednji argument servera i `limit.context` klijenta na tačno `524288`. Ako je `limit.output` podešen na `32768`, za ulaz ostaje 491.520 tokena uključujući šablon razgovora i opise alata. U punom snimku samo istorija KV i indeksa zauzima 5760 MiB. Za ponovno korišćenje celog snimka proverite ograničenje `QWENSTEIN_ENGINE_CACHE_RAM`.
+
+Proverite da je `geometry.profile` jednak `512k`, a `geometry.level` jednak `primary` ili `fallback`. Posle pripreme CUDA okruženja potrebno je oko 14.585 MiB slobodne video-memorije za osnovni budžet ili 14.073 MiB za rezervni. Ako nema dovoljno memorije ni za jedan budžet, server odbija pokretanje. Ne smanjuje automatski veličinu konteksta. Uz priloženi profil server automatski bira raspored eksperata. Prilagođeni profil ili `--adapt 0` koristi statički raspored uz iste provere memorije. Ranije se pri ovoj veličini koristio neprovereni režim `floating`. Sada pri 512K server odbija `floating`, profile za 8 GB i pokretanje sa nedovoljno memorije. Za povratak vratite prethodni direktorijum keša i oba ograničenja, pa ponovo pokrenite server.
 
 ### Provera na kartici sa najmanje 12 GB
 
@@ -128,4 +138,4 @@ Ako pokretanje ili prvi zahtev ne uspe, potražite celu poruku o grešci u konzo
 | `open device arena: backend status 2` | Dodela memorije nije uspela. Zatvorite druge programe koji koriste GPU i ponovo pokrenite `info`. Na karticama sa 12 GB cilj je oko 10 GiB slobodne memorije. Za 8 GB pogledajte profil iznad. |
 | Prvo pokretanje deluje zaglavljeno | U ZIP paketu 0.1.0 provera posle reda `CPU placement` može da teče bez ispisa. U verzijama izgrađenim iz ovog koda terminal na stderr prikazuje broj bajtova za svaki deo. Preusmereni zapis prikazuje samo početak i rezultat ili pogodak u kešu. Sačekajte adresu servera. Ako se heš ne poklapa, [proverite datoteke](model_SR.md). |
 
-**Samo za kartice sa najmanje 12 GB.** Da biste veličinu memorijskog prostora prilagodili slobodnoj video-memoriji, postavite `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` u prozoru PowerShell-a iz kog pokrećete server i ponovo pokrenite server. Ako i dalje nema dovoljno memorije, smanjite kontekst i uskladite ograničenje klijenta. Za povratak na podrazumevani režim postavite vrednost na `fixed` i ponovo pokrenite server.
+**Samo za kartice sa najmanje 12 GB, osim pri 512K.** Da biste veličinu memorijskog prostora prilagodili slobodnoj video-memoriji, postavite `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` u prozoru PowerShell-a iz kog pokrećete server i ponovo pokrenite server. Ako i dalje nema dovoljno memorije, smanjite kontekst i uskladite ograničenje klijenta. Za povratak na podrazumevani režim postavite vrednost na `fixed` i ponovo pokrenite server.
