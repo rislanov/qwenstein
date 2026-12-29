@@ -623,3 +623,128 @@ int qw_restore_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease) {
     lease.memory = nullptr;
     return QW_OK;
 }
+
+// Isolated Windows qualification. Exercise the actual publication, fitted mask,
+// lease and restore paths above the old arena cap without opening a model.
+extern "C" QW_API int qw_test_expanded_pool_v1(uint64_t* verified) {
+    if (!verified) return QW_EINVAL;
+    *verified = 0;
+    const int ready = qw_check_device();
+    if (ready != QW_OK) return ready;
+    constexpr size_t mib = 1024 * 1024;
+    constexpr size_t chunk = 1024 * mib;
+    constexpr int count = 17 * QW_EXPERTS;
+    constexpr size_t stride = qw_slot_bytes(1);
+    constexpr size_t bytes = count * stride;
+    constexpr size_t prefix = 8 * QW_EXPERTS * qw_slot_bytes(0);
+    constexpr size_t host_bytes = prefix + bytes;
+    constexpr size_t tables = 2 * table_entries * sizeof(int32_t);
+    constexpr size_t cursor = (sizeof(QvDev) + 255) & ~size_t{255};
+    constexpr size_t arena = cursor + tables + bytes;
+    static_assert(bytes == 7888 * mib && count == 4352);
+    size_t available, total;
+    if (cudaMemGetInfo(&available, &total) != cudaSuccess) return QW_ECUDA;
+    if (available < arena + 1244 * mib) return QW_ENOMEM;
+
+    // Match the server's 1 GiB host registrations. Destroy the context first
+    // so it fences all asynchronous reads before the host pages are unpinned.
+    struct Host {
+        std::unique_ptr<uint8_t[]> storage;
+        uint8_t* data{};
+        size_t registered{};
+        ~Host() {
+            for (size_t i = 0; i < registered; i += size_t{1} << 30)
+                cudaHostUnregister(data + i);
+        }
+    } host;
+    host.storage.reset(new (std::nothrow) uint8_t[host_bytes + 4095]);
+    if (!host.storage) return QW_ENOMEM;
+    host.data = reinterpret_cast<uint8_t*>((reinterpret_cast<uintptr_t>(host.storage.get()) + 4095) & ~uintptr_t{4095});
+    for (size_t i = 0; i < host_bytes; i += chunk) {
+        const size_t n = std::min(chunk, host_bytes - i);
+        const auto status = cudaHostRegister(host.data + i, n, cudaHostRegisterPortable | cudaHostRegisterMapped);
+        if (status != cudaSuccess) return qw_cuda_status(status);
+        host.registered += n;
+    }
+    auto ctx = std::unique_ptr<qw_ctx, decltype(&qw_close)>(new (std::nothrow) qw_ctx{}, qw_close);
+    if (!ctx) return QW_ENOMEM;
+    if (cudaMemGetInfo(&available, &total) != cudaSuccess) return QW_ECUDA;
+    if (available < arena + 1244 * mib) return QW_ENOMEM;
+    const auto alloc = cudaMalloc(&ctx->arena, arena);
+    if (alloc != cudaSuccess) return qw_cuda_status(alloc);
+    if (cudaStreamCreateWithFlags(&ctx->compute, cudaStreamNonBlocking) != cudaSuccess ||
+        cudaStreamCreateWithFlags(&ctx->copy, cudaStreamNonBlocking) != cudaSuccess ||
+        cudaEventCreateWithFlags(&ctx->copied, cudaEventDisableTiming) != cudaSuccess ||
+        cudaMemset(ctx->arena, 0, cursor + tables) != cudaSuccess ||
+        cudaDeviceSynchronize() != cudaSuccess) return QW_ECUDA;
+    ctx->dev = reinterpret_cast<QvDev*>(ctx->arena);
+    ctx->slot_table = reinterpret_cast<int32_t*>(ctx->arena + cursor);
+    ctx->pool[0] = ctx->arena + cursor + tables;
+    ctx->budget.expert_budget_bytes = bytes;
+    ctx->dense_ready = true;
+    const int32_t slots[3] = {0, count, 0};
+    int status = qw_expert_source(ctx.get(), host.data, host_bytes, chunk);
+    if (status != QW_OK) return status;
+    status = qw_slots_configure(ctx.get(), slots);
+    if (status != QW_OK) return status;
+
+    auto* expected = host.data + prefix;
+    // Every word differs even across a 4 GiB wrap. Fill ALL slots before checking.
+    for (size_t i = 0; i < bytes / sizeof(uint64_t); ++i)
+        reinterpret_cast<uint64_t*>(expected)[i] = (i + 1) * 0x9e3779b97f4a7c15ULL;
+    for (int i = 0; i < count; ++i) {
+        const auto* p = expected + i * stride;
+        status = qw_slot_fill(ctx.get(), 8 + i / QW_EXPERTS, i % QW_EXPERTS,
+            i, p, p + QW_GATE_BYTES[1], p + 2 * QW_GATE_BYTES[1]);
+        if (status != QW_OK) return status;
+    }
+    status = qw_slot_table_publish(ctx.get());
+    if (status != QW_OK) return status;
+    status = qw_adapt_open(ctx.get());
+    if (status != QW_OK) return status;
+    status = qw_baseline_fitted_residency(ctx.get(), &ctx->staging[0][0], ctx->budget.slots_per_pool, bytes);
+    if (status != QW_OK) return status;
+    constexpr size_t block = 16 * mib;
+    auto scratch = std::unique_ptr<uint8_t[]>(new (std::nothrow) uint8_t[block]);
+    if (!scratch) return QW_ENOMEM;
+    const auto verify = [&]() -> int {
+        uint32_t gen = 0;
+        if (cudaMemcpy(&gen, &ctx->dev->slot_gen, sizeof(gen), cudaMemcpyDeviceToHost) != cudaSuccess)
+            return QW_ECUDA;
+        if (gen != 1 || ctx->budget.slot_generation != gen) return QW_EFAILED;
+        if (cudaMemcpy(scratch.get(), ctx->slot_table + table_entries, sizeof(ctx->staging),
+                       cudaMemcpyDeviceToHost) != cudaSuccess) return QW_ECUDA;
+        if (std::memcmp(scratch.get(), ctx->staging, sizeof(ctx->staging))) return QW_EFAILED;
+        for (size_t i = 0; i < bytes; i += block) {
+            const size_t n = std::min(block, bytes - i);
+            if (cudaMemcpy(scratch.get(), ctx->pool[1] + i, n, cudaMemcpyDeviceToHost) != cudaSuccess)
+                return QW_ECUDA;
+            if (std::memcmp(scratch.get(), expected + i, n)) {
+                std::fprintf(stderr, "expanded pool mismatch in block starting at %zu\n", i);
+                return QW_EFAILED;
+            }
+        }
+        return QW_OK;
+    };
+    status = verify();
+    if (status != QW_OK) return status;
+    for (size_t size : {prefill_expert_lease_bytes, prefill_joined_lease_bytes}) {
+        PrefillExpertLease lease{};
+        ctx->prefill_lease_bytes = size;
+        status = qw_lease_prefill_experts(*ctx, lease, size);
+        if (status != QW_OK) return status;
+        if (lease.memory != ctx->pool[1] + (bytes - size) || ctx->budget.slot_generation != 0)
+            return QW_EFAILED;
+        for (int i = 0; i < count; ++i) {
+            const int want = (i + 1) * stride <= bytes - size ? i : -1;
+            if (lease.table[8 + i / QW_EXPERTS][i % QW_EXPERTS] != want) return QW_EFAILED;
+        }
+        if (cudaMemsetAsync(lease.memory, 0, size, ctx->compute) != cudaSuccess) return QW_ECUDA;
+        status = qw_restore_prefill_experts(*ctx, lease);
+        if (status != QW_OK) return status;
+        status = verify();
+        if (status != QW_OK) return status;
+        *verified += bytes;
+    }
+    return QW_OK;
+}

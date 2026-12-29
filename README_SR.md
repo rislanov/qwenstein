@@ -127,7 +127,7 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 Poslednji argument ograničava ukupnu dužinu upita i odgovora. Za 128K navedite `131072`. Za 256K (`262144`) potrebna je kartica sa najmanje 12 GB video-memorije.
 
-**[Eksperimentalni kontekst od 512K](docs/running_SR.md#eksperimentalni-kontekst-od-512k).** Izgradite server iz izvornog koda i postavite ograničenje na `524288` na serveru i u klijentu. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Rad modela sa punim kontekstom od 512K još nije proveren.
+**[Eksperimentalni kontekst od 512K](docs/running_SR.md#eksperimentalni-kontekst-od-512k).** Izgradite server iz izvornog koda i postavite ograničenje na `524288` na serveru i u klijentu. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Rad modela sa punim kontekstom od 512K još nije proveren. [Eksperimentalni automatski izbor budžeta video-memorije · 16/24 GB](docs/running_SR.md#eksperimentalni-automatski-izbor-budžeta-video-memorije)
 
 U objavljenom ZIP paketu 0.1.0 posle reda `CPU placement` može doći do pauze bez ispisa. Server proverava datoteke nezavisno od skripte. Verzije izgrađene iz ovog izvornog koda prikazuju napredak provere SHA-256 ili pogodak u kešu. U ZIP paketu napravljenom iz ovog koda server može da koristi rezultat skripte za neizmenjene datoteke na lokalnom NTFS disku pod istim nalogom.
 

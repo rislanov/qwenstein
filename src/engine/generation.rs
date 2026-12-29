@@ -1208,6 +1208,7 @@ impl<'a> Session<'a> {
             expert_limit,
             None,
             false,
+            false,
         )
     }
 
@@ -1223,9 +1224,10 @@ impl<'a> Session<'a> {
         expert_limit: Option<u64>,
         fitted_hc0: Option<bool>,
         fixed_geometry: bool,
+        expand: bool,
     ) -> io::Result<Self> {
         let warm_prefill_nt4 = warm_prefill_nt4(adapt)?;
-        let mut placement = if adapt && fitted_hc0.is_none() {
+        let placement = if adapt && fitted_hc0.is_none() {
             placement.clone().adaptive()
         } else {
             placement.clone()
@@ -1241,11 +1243,12 @@ impl<'a> Session<'a> {
         if fixed_geometry && capacity == Self::LONG_CONTEXT {
             Geometry::check_long_context_device(total_bytes)?;
         }
+        let override_value = std::env::var_os("QWENSTEIN_ENGINE_GEOMETRY");
         let policy = Geometry::select(
             fixed_geometry,
             compact != 0,
             capacity,
-            std::env::var_os("QWENSTEIN_ENGINE_GEOMETRY").as_deref(),
+            override_value.as_deref(),
         )?;
         if policy != Geometry::Floating && (!placement.host_arena || expert_limit.is_some()) {
             return Err(io::Error::new(
@@ -1268,51 +1271,88 @@ impl<'a> Session<'a> {
             ExpertSource::Arena(arena) => Some(arena.as_ref()),
             _ => None,
         };
-        let (mut session, reference) = Self::load_layers(
-            plan,
-            capacity,
-            max_window,
-            rollback,
-            arena,
-            &mut placement,
-            expert_limit,
-            fitted_hc0,
-            policy,
-        )?;
-        let mut generation = Generation::open(&session.context, experts.clone(), capacity, eager)?;
-        generation.warm_prefill_nt4 = warm_prefill_nt4;
-        if fitted_hc0 == Some(false)
-            && !warm_prefill_nt4
-            && std::env::var_os("QWEN_ON_DEMAND").is_some_and(|value| value == "1")
-        {
-            generation.warm_mode = 2;
-        }
-        if arena.is_some() {
-            let work = PrefillWork::allocate()?;
-            work.bind(session.context.0.as_ptr())?;
-            generation.prefill_work = Some(work);
-        }
-        if adapt {
-            let context = session.context.0.as_ptr();
-            let mut adaptive = Adaptive::new(context, &placement)?;
-            if let Some(reference) = reference {
-                status(
-                    unsafe {
-                        ffi::qw_baseline_fitted_residency(
-                            context,
-                            reference.slots.as_ptr().cast(),
-                            reference.counts.as_ptr(),
-                            reference.budget,
-                        )
-                    },
-                    "configure fitted static expert arithmetic reference",
-                )?;
-                adaptive.disable_prefill_learning();
+        let attempt = |plan, policy, expanded: &mut bool| {
+            let context = Context::open_window(
+                capacity,
+                max_window,
+                rollback,
+                arena.is_some(),
+                expert_limit,
+                fitted_hc0.unwrap_or(false),
+                policy,
+            )?;
+            *expanded = context.1.as_ref().is_some_and(GeometryAdmission::expanded);
+            let mut placement = placement.clone();
+            let (mut session, reference) = Self::load_layers(
+                plan,
+                capacity,
+                context,
+                arena,
+                &mut placement,
+                expert_limit,
+                fitted_hc0,
+            )?;
+            let mut generation =
+                Generation::open(&session.context, experts.clone(), capacity, eager)?;
+            generation.warm_prefill_nt4 = warm_prefill_nt4;
+            if fitted_hc0 == Some(false)
+                && !warm_prefill_nt4
+                && std::env::var_os("QWEN_ON_DEMAND").is_some_and(|value| value == "1")
+            {
+                generation.warm_mode = 2;
             }
-            generation.adapt = Some(adaptive);
+            if arena.is_some() {
+                let work = PrefillWork::allocate()?;
+                work.bind(session.context.0.as_ptr())?;
+                generation.prefill_work = Some(work);
+            }
+            if adapt {
+                let context = session.context.0.as_ptr();
+                let mut adaptive = Adaptive::new(context, &placement)?;
+                if let Some(reference) = reference {
+                    status(
+                        unsafe {
+                            ffi::qw_baseline_fitted_residency(
+                                context,
+                                reference.slots.as_ptr().cast(),
+                                reference.counts.as_ptr(),
+                                reference.budget,
+                            )
+                        },
+                        "configure fitted static expert arithmetic reference",
+                    )?;
+                    adaptive.disable_prefill_learning();
+                }
+                generation.adapt = Some(adaptive);
+            }
+            session.generation = Some(generation);
+            if *expanded && session.budget()?.vram_free_bytes < (700 + 160) * MIB {
+                return Err(io::Error::new(
+                    io::ErrorKind::OutOfMemory,
+                    "expanded plan lost first-forward headroom after loading",
+                ));
+            }
+            Ok(session)
+        };
+        // Only the bundled fitted server reaches this path. Reuse the registered
+        // source across retries, never a partially loaded context or slot map.
+        let mut expanded = false;
+        if expand
+            && fitted_hc0 == Some(false)
+            && override_value.is_none()
+            && let Some(ceiling) = expanded_ceiling(capacity, total_bytes)
+        {
+            match attempt(plan, Geometry::Expanded { ceiling }, &mut expanded) {
+                Err(e) if expanded && e.kind() == io::ErrorKind::OutOfMemory => {
+                    eprintln!(
+                        "auto-vram v1: post-admission resource failure, retrying original fitted plan: {e}"
+                    );
+                    return attempt(Plan::read(weights)?, policy, &mut expanded);
+                }
+                result => return result,
+            }
         }
-        session.generation = Some(generation);
-        Ok(session)
+        attempt(plan, policy, &mut expanded)
     }
 
     pub(crate) fn load_profile(
@@ -1355,6 +1395,7 @@ impl<'a> Session<'a> {
             None,
             None,
             fixed_server_capacity(capacity),
+            false,
         )
     }
 
@@ -1364,15 +1405,25 @@ impl<'a> Session<'a> {
         weights: &'a MappedWeights<'_>,
         capacity: u32,
     ) -> io::Result<Self> {
-        Self::load_fitted_server_with_hc0(model, weights, capacity, true)
+        Self::load_fitted_server_with_hc0(model, weights, capacity, true, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn load_exact_fitted_server(
         model: Arc<Model>,
         weights: &'a MappedWeights<'_>,
         capacity: u32,
     ) -> io::Result<Self> {
-        Self::load_fitted_server_with_hc0(model, weights, capacity, false)
+        Self::load_fitted_server_policy(model, weights, capacity, false)
+    }
+
+    pub(crate) fn load_fitted_server_policy(
+        model: Arc<Model>,
+        weights: &'a MappedWeights<'_>,
+        capacity: u32,
+        expand: bool,
+    ) -> io::Result<Self> {
+        Self::load_fitted_server_with_hc0(model, weights, capacity, false, expand)
     }
 
     pub(crate) fn fitted_profile_matches() -> io::Result<bool> {
@@ -1396,6 +1447,7 @@ impl<'a> Session<'a> {
         weights: &'a MappedWeights<'_>,
         capacity: u32,
         hc0: bool,
+        expand: bool,
     ) -> io::Result<Self> {
         if !Self::fitted_capacity(capacity, hc0) {
             return Err(io::Error::new(
@@ -1421,6 +1473,7 @@ impl<'a> Session<'a> {
             None,
             Some(hc0),
             !hc0,
+            expand,
         )?;
         if session.budget()?.vram_free_bytes < 700 * MIB {
             return Err(io::Error::new(

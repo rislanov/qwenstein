@@ -88,13 +88,26 @@ Testovi su izvedeni na RTX 4070 Ti sa 12 GB uz ograničen budžet memorije. Prov
 
 ### Eksperimentalni kontekst od 512K
 
-Izgradite izvršnu datoteku i DLL iz iste revizije izvornog koda. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Na karticama većeg kapaciteta server za sada koristi iste fiksne budžete. Ova verzija ne podržava RTX 50.
+Izgradite izvršnu datoteku i DLL iz iste revizije izvornog koda. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Na karticama većeg kapaciteta podrazumevano važe isti fiksni budžeti. Ova verzija ne podržava RTX 50.
 
 Na kartici RTX 4070 Ti sa 12 GB server je [odbio pokretanje sa 512K, a zasebno ručno pokretanje sa 128K je uspelo](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8181282519). U [zasebnim testovima](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8189106035) bez učitavanja modela proverili smo mehanizam retke pažnje na poslednje četiri pozicije i obnovili 5760 MiB istorije na GPU-u. Rad modela sa punim kontekstom od 512K na karticama sa 16, 24 i 32 GB još nije proveren.
 
 Ostavite `QWENSTEIN_ENGINE_GEOMETRY` nepodešenom. Koristite poseban direktorijum keša. Postavite poslednji argument servera i `limit.context` klijenta na tačno `524288`. Ako je `limit.output` podešen na `32768`, za ulaz ostaje 491.520 tokena uključujući šablon razgovora i opise alata. U punom snimku samo istorija KV i indeksa zauzima 5760 MiB. Za ponovno korišćenje celog snimka proverite ograničenje `QWENSTEIN_ENGINE_CACHE_RAM`.
 
 Proverite da je `geometry.profile` jednak `512k`, a `geometry.level` jednak `primary` ili `fallback`. Posle pripreme CUDA okruženja potrebno je oko 14.585 MiB slobodne video-memorije za osnovni budžet ili 14.073 MiB za rezervni. Ako nema dovoljno memorije ni za jedan budžet, server odbija pokretanje. Ne smanjuje automatski veličinu konteksta. Uz priloženi profil server automatski bira raspored eksperata. Prilagođeni profil ili `--adapt 0` koristi statički raspored uz iste provere memorije. Ranije se pri ovoj veličini koristio neprovereni režim `floating`. Sada pri 512K server odbija `floating`, profile za 8 GB i pokretanje sa nedovoljno memorije. Za povratak vratite prethodni direktorijum keša i oba ograničenja, pa ponovo pokrenite server.
+
+### Eksperimentalni automatski izbor budžeta video-memorije
+
+Izgradite server iz izvornog koda. Da bi server zadržao više eksperata na podržanim karticama sa 16 i 24 GB, pre pokretanja podesite `$env:QWENSTEIN_ENGINE_AUTO_VRAM = '1'`. Koristite priloženi profil, ostavite `QWENSTEIN_ENGINE_GEOMETRY` nepodešenom i izostavite `--adapt 0`. Podesite istu veličinu konteksta na serveru i u klijentu.
+
+| Klasa kartice | Konteksti sa proširenim budžetom |
+|---|---|
+| 16 GB | 128K i 256K |
+| 24 GB | 128K, 256K i 512K |
+
+Za 8 i 12 GB, kontekst od 512K na kartici od 16 GB i ostale veličine konteksta budžeti ostaju isti. Posle pripreme CUDA okruženja server bira fiksni budžet u koracima od 512 MiB i ponovo proverava slobodnu memoriju nakon alokacije. Ako nema dovoljno memorije, može da se vrati na prethodni budžet. Veličina konteksta ostaje ista. U dnevniku servera proverite `geometry.plan_id`, `geometry.reason`, `geometry.initial_resident_bytes` i `slots_per_pool`. Ako nema polja `geometry.plan_id`, aktivan je prethodni plan. Promena plana ili redosleda eksperata može dovesti do pokretanja sa praznim kešom i promeniti generisane tokene.
+
+Prva 3642 eksperta zadržavaju prethodni redosled. Ostali se za sada dodaju naizmenično iz svakog sloja ako nema potpunog profila `profiles/expanded-v1.qprof` sa istim početkom. Neispravan prošireni profil sprečava pokretanje sa tim profilom. Provere na fizičkim karticama sa 16 i 24 GB i merenja brzine tek predstoje, videti [#35](https://github.com/rislanov/qwenstein/issues/35). Za povratak na prethodne budžete uklonite promenljivu i ponovo pokrenite server.
 
 ### Provera na kartici sa najmanje 12 GB
 

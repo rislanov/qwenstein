@@ -100,6 +100,55 @@ impl Placement {
         Self::parse(BUNDLED_PROFILE, "default.qprof".into())
     }
 
+    // An optional measured ranking can only extend the exact bundled prefix.
+    // A missing ranking uses a deterministic round-robin tail, not trained scores.
+    pub fn expanded_profile() -> io::Result<Self> {
+        let path = Path::new("profiles/expanded-v1.qprof");
+        match fs::read(path) {
+            Ok(bytes) => Self::expanded_v1(Some(&bytes)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Self::expanded_v1(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn expanded_v1(data: Option<&[u8]>) -> io::Result<Self> {
+        if let Some(bytes) = data {
+            let full = Self::parse(bytes, "expanded-v1.qprof".into())?;
+            if full.pairs.len() != BLOCKS * EXPERTS
+                || !bytes[8..].starts_with(&BUNDLED_PROFILE[8..])
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "expected a full expanded-v1 ranking with the bundled prefix",
+                ));
+            }
+            return Ok(full);
+        }
+        let mut full = Self::bundled_profile()?;
+        full.name = "expanded-v1-round-robin".into();
+        let mut present = [[false; EXPERTS]; BLOCKS];
+        for &(layer, id) in &full.pairs {
+            present[layer][id] = true;
+        }
+        for id in 0..EXPERTS {
+            for (layer, used) in present.iter().enumerate() {
+                if !used[id] {
+                    full.pairs.push((layer, id));
+                }
+            }
+        }
+        Ok(full)
+    }
+
+    pub fn ordered_digest(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        for &(layer, expert) in &self.pairs {
+            hash.update([layer as u8, expert as u8]);
+        }
+        format!("{:x}", hash.finalize())
+    }
+
     fn parse(data: &[u8], name: String) -> io::Result<Self> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid placement profile");
         let [b'Q', b'V', b'2', b'P', a, b, c, d, records @ ..] = data else {
@@ -172,7 +221,7 @@ impl Placement {
                 .sum::<u64>()
     }
 
-    fn spare_bytes(&self) -> u64 {
+    pub fn spare_bytes(&self) -> u64 {
         self.spares
             .into_iter()
             .zip(SLOT_BYTES)
@@ -258,6 +307,61 @@ pub(super) fn pool(layer: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_v1_complete_order_and_limits() {
+        let old = Placement::bundled_profile().unwrap();
+        let mut full = Placement::expanded_v1(None).unwrap();
+        assert_eq!(old.pairs.len(), 3642);
+        assert!(full.pairs.starts_with(&old.pairs));
+        assert_eq!(full.pairs.len(), 10240);
+        assert_eq!(
+            full.pairs
+                .iter()
+                .copied()
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            10240
+        );
+        assert_eq!(full.expert_bytes(), 19216 << 20);
+        let mut clipped = full.clone();
+        clipped.fit_expert_budget(6832 << 20).unwrap();
+        assert_eq!(clipped.ordered_digest(), old.ordered_digest());
+        let mut data = BUNDLED_PROFILE.to_vec();
+        assert!(Placement::expanded_v1(Some(&data)).is_err());
+        data[4..8].copy_from_slice(&10240u32.to_le_bytes());
+        for &(layer, expert) in &full.pairs[3642..] {
+            data.extend([layer as u8, 0, expert as u8, 0, 0, 0, 0, 0]);
+        }
+        assert_eq!(
+            Placement::expanded_v1(Some(&data)).unwrap().pairs,
+            full.pairs
+        );
+        data.swap(8, 16);
+        assert!(Placement::expanded_v1(Some(&data)).is_err());
+        data.swap(8, 16);
+        let last = data.len() - 8;
+        data.copy_within(last - 8..last, last);
+        assert!(Placement::expanded_v1(Some(&data)).is_err());
+        let digest = full.ordered_digest();
+        full.pairs.swap(4000, 4001);
+        assert_ne!(full.ordered_digest(), digest);
+        let reference = full.reserve_from_fit(full.expert_bytes()).unwrap();
+        assert_eq!(reference.counts, [2048, 6144, 2048]);
+        assert_eq!(full.spares, [8, 16, 8]);
+        assert_eq!(full.pairs.len(), 10208);
+        for (group, count) in reference.counts.into_iter().enumerate() {
+            let mut slots: Vec<_> = reference
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(l, _)| pool(*l) == group)
+                .flat_map(|(_, s)| s.iter().copied())
+                .collect();
+            slots.sort_unstable();
+            assert_eq!(slots, (0..count as i32).collect::<Vec<_>>());
+        }
+    }
 
     #[test]
     fn default_profile_prefers_disk_and_only_falls_back_when_missing() {

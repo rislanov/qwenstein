@@ -106,12 +106,24 @@ fn check_server_setting(name: &OsStr) -> io::Result<()> {
         return Ok(());
     };
     match suffix {
-        "LIB_DIR" | "BARE_BOOLEAN" | "GEOMETRY" | "TELEMETRY_PORT" | "PREFILL_RETRY"
-        | "CACHE_RAM" | "CACHE_DISK" | "CACHE_DIR" | "CACHE_IDLE_SAVE" | "AGENT_API"
-        | "REPLAY_IDS" | "PREFILL_CPU_TIME" => Ok(()),
+        "LIB_DIR" | "BARE_BOOLEAN" | "GEOMETRY" | "AUTO_VRAM" | "TELEMETRY_PORT"
+        | "PREFILL_RETRY" | "CACHE_RAM" | "CACHE_DISK" | "CACHE_DIR" | "CACHE_IDLE_SAVE"
+        | "AGENT_API" | "REPLAY_IDS" | "PREFILL_CPU_TIME" => Ok(()),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("unsupported server setting {name}, remove it"),
+        )),
+    }
+}
+
+fn auto_vram(value: Option<&OsStr>) -> io::Result<bool> {
+    match value {
+        None => Ok(false),
+        Some(v) if v == "0" => Ok(false),
+        Some(v) if v == "1" => Ok(true),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "QWENSTEIN_ENGINE_AUTO_VRAM must be 0 or 1",
         )),
     }
 }
@@ -170,6 +182,10 @@ fn bare_boolean_mode(value: Result<&str, &std::env::VarError>) -> io::Result<Bar
 #[cfg(test)]
 #[test]
 fn response_compatibility_policy() {
+    assert!(!auto_vram(None).unwrap());
+    assert!(!auto_vram(Some(OsStr::new("0"))).unwrap());
+    assert!(auto_vram(Some(OsStr::new("1"))).unwrap());
+    assert!(auto_vram(Some(OsStr::new("yes"))).is_err());
     assert_eq!(
         bare_boolean_mode(Err(&std::env::VarError::NotPresent)).unwrap(),
         BareBooleanMode::Compatible
@@ -179,6 +195,7 @@ fn response_compatibility_policy() {
     for setting in [
         "QWENSTEIN_ENGINE_BARE_BOOLEAN",
         "QWENSTEIN_ENGINE_GEOMETRY",
+        "QWENSTEIN_ENGINE_AUTO_VRAM",
         "QWENSTEIN_ENGINE_PREFILL_RETRY",
     ] {
         check_server_setting(OsStr::new(setting)).unwrap();
@@ -272,6 +289,7 @@ pub fn serve_with_mode(
     }
     let bare_boolean =
         bare_boolean_mode(std::env::var("QWENSTEIN_ENGINE_BARE_BOOLEAN").as_deref())?;
+    let expand = auto_vram(std::env::var_os("QWENSTEIN_ENGINE_AUTO_VRAM").as_deref())?;
     let idle_interval = idle_interval()?;
     let capacity = u32::try_from(context)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid context"))?;
@@ -334,7 +352,8 @@ pub fn serve_with_mode(
         || Session::load_server(Arc::clone(&model), &weights, capacity, false, None, false);
     let mut session = match mode {
         ServeMode::Fitted => {
-            match Session::load_exact_fitted_server(Arc::clone(&model), &weights, capacity) {
+            match Session::load_fitted_server_policy(Arc::clone(&model), &weights, capacity, expand)
+            {
                 Ok(session) => session,
                 Err(error) if requested.allows_fitted_fallback(&error) => {
                     // The failed loader has already released its fenced trial session.
@@ -361,13 +380,20 @@ pub fn serve_with_mode(
                 .as_deref()
                 .ok_or_else(|| io::Error::other("LOCALAPPDATA is unavailable for the cache"))?;
             let profile = Path::new("profiles/default.qprof");
-            let policy = json!({
+            let mut policy = json!({
                 "capacity": capacity, "kv": "Q8_0", "mode": format!("{mode:?}"),
                 "boolean": format!("{bare_boolean:?}"), "prefill_retry": session.prefill_retry_enabled(),
                 "memory_profile": geometry["profile"], "prefill_chunk": prefill_chunk,
                 "geometry": geometry["level"], "selected_bytes": geometry["selected_free_bytes"],
                 "slots": budget.slots_per_pool, "arena_bytes": budget.arena_bytes,
             });
+            if let Some(plan) = geometry.get("plan_id") {
+                // The final reference map, not transient free bytes or retry
+                // reasons, determines which snapshots can be replayed.
+                policy["geometry"] = plan.clone();
+                policy["placement_sha256"] = geometry["placement_sha256"].clone();
+                policy["reserve_slots"] = json!(session.fitted_reserve());
+            }
             session.configure_disk_prompt_cache(
                 dir,
                 explicit_disk,
@@ -415,6 +441,7 @@ pub fn serve_with_mode(
             "geometry": geometry, "prefill_chunk": prefill_chunk,
             "reserve_slots": session.fitted_reserve(),
             "expert_budget_bytes": budget.expert_budget_bytes,
+            "expert_pool_bytes": budget.expert_bytes,
             "arena_bytes": budget.arena_bytes,
             "vram_free_bytes": budget.vram_free_bytes,
             "cache_ram_bytes": cache_ram,

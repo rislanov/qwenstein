@@ -22,7 +22,7 @@ mod route_log;
 const MIB: u64 = 1024 * 1024;
 const COMPACT_GEOMETRY_BYTES: u64 = 6656 * MIB;
 const PRIMARY_GEOMETRY_BYTES: u64 = 10_998_136_832;
-// First experimental 512K tier. Keep the same fixed budget on larger cards.
+// Stage 1 primary and lower bound for expansion at exactly 512K.
 const LONG_GEOMETRY_BYTES: u64 = PRIMARY_GEOMETRY_BYTES + 4096 * MIB;
 // WDDM can reduce the process budget after committing the arena.
 const FIXED_GEOMETRY_WDDM_RESERVE: u64 = 384 * MIB;
@@ -52,8 +52,23 @@ enum Geometry {
     Fixed,
     Fixed4K,
     Long { chunk_4k: bool },
+    Expanded { ceiling: u64 },
     Compact,
     CompactFallback,
+}
+
+// A 24 GB ceiling also bounds larger cards until the full-residency stage.
+fn expanded_ceiling(capacity: u32, total: u64) -> Option<u64> {
+    if !matches!(capacity, 131_072 | 262_144 | 524_288) || total < 16128 * MIB {
+        return None;
+    }
+    if total >= 24320 * MIB {
+        Some(PRIMARY_GEOMETRY_BYTES + 12288 * MIB)
+    } else if capacity != Session::LONG_CONTEXT {
+        Some(LONG_GEOMETRY_BYTES)
+    } else {
+        None
+    }
 }
 
 impl Geometry {
@@ -130,6 +145,7 @@ impl Geometry {
     fn admission(self, capacity: u32) -> Option<GeometryAdmission> {
         let (primary_free_bytes, wddm_reserve_bytes) = match self {
             Self::Floating => return None,
+            Self::Expanded { ceiling } => (ceiling, FIXED_GEOMETRY_WDDM_RESERVE),
             Self::Long { .. } => (LONG_GEOMETRY_BYTES, FIXED_GEOMETRY_WDDM_RESERVE),
             Self::Fixed | Self::Fixed4K => (PRIMARY_GEOMETRY_BYTES, fixed_wddm_reserve(capacity)),
             Self::Compact | Self::CompactFallback => {
@@ -139,6 +155,14 @@ impl Geometry {
         Some(GeometryAdmission {
             policy: self,
             primary_free_bytes,
+            legacy_primary: if capacity == Session::LONG_CONTEXT {
+                LONG_GEOMETRY_BYTES
+            } else {
+                PRIMARY_GEOMETRY_BYTES
+            },
+            placement: None,
+            ranking: None,
+            initial_resident_bytes: 0,
             wddm_reserve_bytes,
             actual_free_bytes: 0,
             selected_free_bytes: 0,
@@ -190,6 +214,10 @@ pub struct Budget {
 struct GeometryAdmission {
     policy: Geometry,
     primary_free_bytes: u64,
+    legacy_primary: u64,
+    placement: Option<String>,
+    ranking: Option<String>,
+    initial_resident_bytes: u64,
     actual_free_bytes: u64,
     selected_free_bytes: u64,
     wddm_reserve_bytes: u64,
@@ -207,6 +235,11 @@ impl std::fmt::Display for FixedGeometryAdmissionError {
 impl std::error::Error for FixedGeometryAdmissionError {}
 
 impl GeometryAdmission {
+    fn expanded(&self) -> bool {
+        matches!(self.policy, Geometry::Expanded { .. })
+            && self.selected_free_bytes > self.legacy_primary
+    }
+
     fn open_error(&self, error: io::Error) -> io::Error {
         io::Error::new(
             error.kind(),
@@ -214,13 +247,40 @@ impl GeometryAdmission {
                 "{error}. Fixed expert geometry: CUDA free={} B, primary={} B, fallback={} B, selected={} B",
                 self.actual_free_bytes,
                 self.primary_free_bytes,
-                self.primary_free_bytes - 512 * MIB,
+                if matches!(self.policy, Geometry::Expanded { .. }) {
+                    self.legacy_primary
+                } else {
+                    self.primary_free_bytes
+                } - 512 * MIB,
                 self.selected_free_bytes,
             )),
         )
     }
 
     fn log(&self) -> serde_json::Value {
+        if matches!(self.policy, Geometry::Expanded { .. }) {
+            let selected = self.selected_free_bytes;
+            let highest = self.primary_free_bytes;
+            let initial = self.actual_free_bytes.min(highest);
+            let reason = if selected == highest {
+                "primary-admitted"
+            } else if initial >= selected + 512 * MIB {
+                "arena-rejected"
+            } else {
+                "free-memory-below-floor"
+            };
+            return serde_json::json!({
+                "mode":"fixed", "profile":"auto-vram", "version":1,
+                "plan_id": format!("v1-{selected}"), "placement_sha256":self.placement,
+                "ranking": self.ranking, "expanded":self.expanded(),
+                "initial_resident_bytes":self.initial_resident_bytes,
+                "level": if selected==highest {"primary"} else {"fallback"},
+                "reason":reason, "primary_free_bytes":highest,
+                "wddm_reserve_bytes":self.wddm_reserve_bytes, "min_free_bytes":700*MIB,
+                "first_forward_bytes":160*MIB,
+                "selected_free_bytes":selected,"actual_free_bytes":self.actual_free_bytes,
+            });
+        }
         let primary = self.selected_free_bytes == self.primary_free_bytes;
         serde_json::json!({
             "mode": "fixed",
@@ -314,6 +374,15 @@ impl Context {
         // The native owner reads the config and writes the handle before returning.
         let code = unsafe {
             match (&mut geometry, expert_limit) {
+                (Some(receipt), None) if matches!(policy, Geometry::Expanded { .. }) => {
+                    ffi::qw_open_expanded_v1(
+                        &config,
+                        receipt.primary_free_bytes,
+                        &mut receipt.actual_free_bytes,
+                        &mut receipt.selected_free_bytes,
+                        &mut ctx,
+                    )
+                }
                 (Some(receipt), None) => ffi::qw_open_fixed_geometry(
                     &config,
                     receipt.primary_free_bytes,
@@ -332,7 +401,9 @@ impl Context {
             }
             return Err(error);
         }
-        if let Some(receipt) = &geometry {
+        if let Some(receipt) = &geometry
+            && !matches!(policy, Geometry::Expanded { .. })
+        {
             eprintln!("fixed geometry {}", receipt.log());
         }
         Ok(Self(
@@ -396,13 +467,11 @@ impl<'a> Session<'a> {
         Self::load_layers(
             Plan::read(weights)?,
             capacity,
-            1,
-            false,
+            Context::open_window(capacity, 1, false, false, None, false, Geometry::Floating)?,
             None,
             &mut Placement::control(),
             None,
             None,
-            Geometry::Floating,
         )
         .map(|(session, _)| session)
     }
@@ -410,31 +479,35 @@ impl<'a> Session<'a> {
     fn load_layers(
         plan: Plan<'a>,
         capacity: u32,
-        max_window: u32,
-        rollback: bool,
+        mut context: Context,
         arena: Option<&ExpertArena>,
         placement: &mut Placement,
         expert_limit: Option<u64>,
         fitted_hc0: Option<bool>,
-        policy: Geometry,
     ) -> io::Result<(Self, Option<FittedReference>)> {
         let prefill = arena.is_some();
-        let context = Context::open_window(
-            capacity,
-            max_window,
-            rollback,
-            prefill,
-            expert_limit,
-            fitted_hc0.unwrap_or(false),
-            policy,
-        )?;
         let mut reference = None;
         if capacity > 4096 || prefill {
-            let profile_slots = placement.pairs.len();
             let budget = context.stats()?;
+            if context.1.as_ref().is_some_and(GeometryAdmission::expanded) {
+                *placement = Placement::expanded_profile()?;
+            }
+            let profile_slots = placement.pairs.len();
             placement.fit_expert_budget(budget.expert_budget_bytes)?;
+            if let Some(receipt) = context
+                .1
+                .as_mut()
+                .filter(|r| matches!(r.policy, Geometry::Expanded { .. }))
+            {
+                receipt.ranking = Some(placement.name.clone());
+                receipt.placement = Some(placement.ordered_digest());
+            }
             if fitted_hc0.is_some() {
                 reference = Some(placement.reserve_from_fit(budget.expert_budget_bytes)?);
+                if let Some(receipt) = &mut context.1 {
+                    receipt.initial_resident_bytes =
+                        placement.expert_bytes() - placement.spare_bytes();
+                }
             }
             if let Some(requested) = expert_limit {
                 eprintln!(
@@ -617,6 +690,68 @@ mod tests {
     use super::*;
     use crate::gguf::Model;
     use std::{hint::black_box, time::Instant};
+
+    #[test]
+    fn expanded_v1_policy_and_cache() {
+        let base = PRIMARY_GEOMETRY_BYTES;
+        let top = base + 12 * 1024 * MIB;
+        for capacity in [131_072, 262_144, 524_288] {
+            let legacy = if capacity == 524_288 {
+                LONG_GEOMETRY_BYTES
+            } else {
+                base
+            };
+            let choose = |mib| expanded_ceiling(capacity, mib);
+            for total in [8192 * MIB, 12288 * MIB, 16128 * MIB - 1] {
+                assert_eq!(choose(total), None);
+            }
+            assert_eq!(
+                choose(16128 * MIB),
+                (capacity != 524_288).then_some(LONG_GEOMETRY_BYTES)
+            );
+            assert_eq!(choose(24320 * MIB - 1), choose(16128 * MIB));
+            assert_eq!(choose(24320 * MIB), Some(top));
+            assert_eq!(choose(u64::MAX), Some(top));
+            let mut receipt = Geometry::Expanded { ceiling: top }
+                .admission(capacity)
+                .unwrap();
+            let mut previous = [u32::MAX; 3];
+            let mut selected = top;
+            loop {
+                receipt.actual_free_bytes = selected + 17;
+                receipt.selected_free_bytes = selected;
+                let budget =
+                    5_475_993_344 + selected - base - u64::from(capacity - 131_072) * 11_528;
+                let mut profile = Placement::expanded_v1(None).unwrap();
+                profile.fit_expert_budget(budget).unwrap();
+                let key = profile.ordered_digest();
+                let used = profile.expert_bytes();
+                let reference = profile.reserve_from_fit(budget).unwrap();
+                assert_eq!(profile.spares, [8, 16, 8]);
+                assert_eq!(profile.expert_bytes(), used);
+                assert!(budget >= 2688 * MIB && used <= budget && budget - used < 2301952);
+                for (new, old) in reference.counts.into_iter().zip(previous) {
+                    assert!(new <= old);
+                }
+                previous = reference.counts;
+                receipt.placement = Some(key);
+                let log = receipt.log();
+                receipt.actual_free_bytes += 1024 * MIB;
+                assert_eq!(log["plan_id"], receipt.log()["plan_id"]);
+                if selected == legacy - 512 * MIB {
+                    break;
+                }
+                selected -= 512 * MIB;
+                assert_ne!(log["plan_id"], {
+                    receipt.selected_free_bytes = selected;
+                    receipt.log()["plan_id"].clone()
+                });
+            }
+        }
+        for cap in [4096, 131071, 131073, 262143, 262145, 524287, 524289] {
+            assert_eq!(expanded_ceiling(cap, u64::MAX), None);
+        }
+    }
 
     #[test]
     fn geometry_policy() {
