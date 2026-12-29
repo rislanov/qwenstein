@@ -1,6 +1,6 @@
 use super::*;
 use crate::protocol::BareBooleanMode;
-use crate::runtime::Session;
+use crate::runtime::{AutoVram, Session};
 use std::{ffi::OsStr, sync::Arc};
 
 const HEADERLESS_CACHE_QUALIFIED: bool = true;
@@ -116,11 +116,11 @@ fn check_server_setting(name: &OsStr) -> io::Result<()> {
     }
 }
 
-fn auto_vram(value: Option<&OsStr>) -> io::Result<bool> {
+fn auto_vram(value: Option<&OsStr>) -> io::Result<AutoVram> {
     match value {
-        None => Ok(false),
-        Some(v) if v == "0" => Ok(false),
-        Some(v) if v == "1" => Ok(true),
+        None => Ok(AutoVram::Default),
+        Some(v) if v == "0" => Ok(AutoVram::Disabled),
+        Some(v) if v == "1" => Ok(AutoVram::Enabled),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "QWENSTEIN_ENGINE_AUTO_VRAM must be 0 or 1",
@@ -182,10 +182,15 @@ fn bare_boolean_mode(value: Result<&str, &std::env::VarError>) -> io::Result<Bar
 #[cfg(test)]
 #[test]
 fn response_compatibility_policy() {
-    assert!(!auto_vram(None).unwrap());
-    assert!(!auto_vram(Some(OsStr::new("0"))).unwrap());
-    assert!(auto_vram(Some(OsStr::new("1"))).unwrap());
-    assert!(auto_vram(Some(OsStr::new("yes"))).is_err());
+    assert_eq!(auto_vram(None).unwrap(), AutoVram::Default);
+    assert_eq!(
+        auto_vram(Some(OsStr::new("0"))).unwrap(),
+        AutoVram::Disabled
+    );
+    assert_eq!(auto_vram(Some(OsStr::new("1"))).unwrap(), AutoVram::Enabled);
+    for invalid in ["", "yes", "true", "2", " 1"] {
+        assert!(auto_vram(Some(OsStr::new(invalid))).is_err());
+    }
     assert_eq!(
         bare_boolean_mode(Err(&std::env::VarError::NotPresent)).unwrap(),
         BareBooleanMode::Compatible

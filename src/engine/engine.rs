@@ -57,12 +57,31 @@ enum Geometry {
     CompactFallback,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AutoVram {
+    Default,
+    Disabled,
+    Enabled,
+}
+
 // A 24 GB ceiling also bounds larger cards until the full-residency stage.
-fn expanded_ceiling(capacity: u32, total: u64) -> Option<u64> {
-    if !matches!(capacity, 131_072 | 262_144 | 524_288) || total < 16128 * MIB {
+fn expanded_ceiling(capacity: u32, total: u64, mode: AutoVram) -> Option<u64> {
+    if mode == AutoVram::Disabled || !matches!(capacity, 131_072 | 262_144 | 524_288) {
         return None;
     }
-    if total >= 24320 * MIB {
+    // Explicit opt-in also covers intermediate and larger boards. Only the
+    // nominal 16 and 24 GiB devices get the experimental default.
+    const TOLERANCE: u64 = 256 * MIB;
+    const SMALL: u64 = 16 * 1024 * MIB;
+    const LARGE: u64 = 24 * 1024 * MIB;
+    if total < SMALL - TOLERANCE
+        || (mode == AutoVram::Default
+            && total.abs_diff(SMALL) > TOLERANCE
+            && total.abs_diff(LARGE) > TOLERANCE)
+    {
+        return None;
+    }
+    if total >= LARGE - TOLERANCE {
         Some(PRIMARY_GEOMETRY_BYTES + 12288 * MIB)
     } else if capacity != Session::LONG_CONTEXT {
         Some(LONG_GEOMETRY_BYTES)
@@ -710,6 +729,45 @@ mod tests {
     use std::{hint::black_box, time::Instant};
 
     #[test]
+    fn auto_vram_default_and_overrides() {
+        use AutoVram::{Default, Disabled, Enabled};
+
+        for capacity in [131_072, 262_144, 524_288] {
+            let choose = |total, mode| expanded_ceiling(capacity, total, mode);
+            for gib in [16, 24] {
+                let nominal = gib * 1024 * MIB;
+                let low = nominal - 256 * MIB;
+                let high = nominal + 256 * MIB;
+                let expected = if gib == 24 {
+                    Some(PRIMARY_GEOMETRY_BYTES + 12288 * MIB)
+                } else {
+                    (capacity != 524_288).then_some(LONG_GEOMETRY_BYTES)
+                };
+                for total in [low, nominal, high] {
+                    assert_eq!(choose(total, Default), expected);
+                    assert_eq!(choose(total, Enabled), expected);
+                    assert_eq!(choose(total, Disabled), None);
+                }
+                for total in [low - 1, high + 1] {
+                    assert_eq!(choose(total, Default), None);
+                }
+                for adjacent in [capacity - 1, capacity + 1] {
+                    assert_eq!(expanded_ceiling(adjacent, nominal, Default), None);
+                }
+            }
+            for gib in [8, 10, 12, 20, 32, 48] {
+                let total = gib * 1024 * MIB;
+                assert_eq!(choose(total, Default), None);
+                assert_eq!(choose(total, Disabled), None);
+                assert_eq!(
+                    choose(total, Enabled).is_some(),
+                    gib >= 24 || (gib >= 16 && capacity != 524_288)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn expanded_v1_policy_and_cache() {
         let base = PRIMARY_GEOMETRY_BYTES;
         let top = base + 12 * 1024 * MIB;
@@ -719,7 +777,7 @@ mod tests {
             } else {
                 base
             };
-            let choose = |mib| expanded_ceiling(capacity, mib);
+            let choose = |bytes| expanded_ceiling(capacity, bytes, AutoVram::Enabled);
             for total in [8192 * MIB, 12288 * MIB, 16128 * MIB - 1] {
                 assert_eq!(choose(total), None);
             }
@@ -780,7 +838,7 @@ mod tests {
             }
         }
         for cap in [4096, 131071, 131073, 262143, 262145, 524287, 524289] {
-            assert_eq!(expanded_ceiling(cap, u64::MAX), None);
+            assert_eq!(expanded_ceiling(cap, u64::MAX, AutoVram::Enabled), None);
         }
     }
 
