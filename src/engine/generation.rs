@@ -1308,7 +1308,7 @@ impl<'a> Session<'a> {
             }
             if adapt {
                 let context = session.context.0.as_ptr();
-                let mut adaptive = Adaptive::new(context, &placement)?;
+                let mut adaptive = Adaptive::new(context, &placement, *expanded)?;
                 if let Some(reference) = reference {
                     status(
                         unsafe {

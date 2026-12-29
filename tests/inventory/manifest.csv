@@ -166,6 +166,7 @@ lib,quant::tests::preserves_native_q8_rounding_and_clears_zero_block_sums,0,loca
 lib,quant::tests::rejects_bad_shapes_and_incompatible_activations_before_native_code,0,local,pass,ordinary
 lib,quant::tests::requires_natural_alignment_for_k_blocks_with_paired_half_scales,0,local,pass,ordinary
 lib,quant::tests::vector_math_handles_in_place_tails_and_invalid_inputs,0,local,pass,ordinary
+lib,runtime::adapt::expanded_v1_adaptive_open_retry,0,local,pass,ordinary
 lib,runtime::adapt::migration_sample_distinguishes_submission_from_publication,0,local,pass,ordinary
 lib,runtime::adapt::fitted_prefill_anchor_keeps_prefill_counts_out_of_decode_learning,0,local,pass,ordinary
 lib,runtime::adapt::adaptive_cache_encoding_rejects_short_payloads,0,local,pass,ordinary

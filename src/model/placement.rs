@@ -4,6 +4,7 @@ use std::{borrow::Cow, fs, io, path::Path};
 pub(super) const CONTROL_LAYERS: usize = 15;
 const DEFAULT_PROFILE: &str = "profiles/default.qprof";
 const BUNDLED_PROFILE: &[u8] = include_bytes!("../../profiles/default.qprof");
+const EXPANDED_PROFILE: &[u8] = include_bytes!("../../profiles/expanded-v1.qprof");
 const SLOT_BYTES: [u64; 3] = [1_835_008, 1_900_544, 2_301_952];
 
 fn default_profile(path: &Path) -> io::Result<Cow<'static, [u8]>> {
@@ -100,42 +101,18 @@ impl Placement {
         Self::parse(BUNDLED_PROFILE, "default.qprof".into())
     }
 
-    // An optional measured ranking can only extend the exact bundled prefix.
-    // A missing ranking uses a deterministic round-robin tail, not trained scores.
+    // The automatic plan must resolve the same ranking in every working directory.
     pub fn expanded_profile() -> io::Result<Self> {
-        let path = Path::new("profiles/expanded-v1.qprof");
-        match fs::read(path) {
-            Ok(bytes) => Self::expanded_v1(Some(&bytes)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Self::expanded_v1(None),
-            Err(e) => Err(e),
-        }
+        Self::expanded_v1(EXPANDED_PROFILE)
     }
 
-    pub fn expanded_v1(data: Option<&[u8]>) -> io::Result<Self> {
-        if let Some(bytes) = data {
-            let full = Self::parse(bytes, "expanded-v1.qprof".into())?;
-            if full.pairs.len() != BLOCKS * EXPERTS
-                || !bytes[8..].starts_with(&BUNDLED_PROFILE[8..])
-            {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "expected a full expanded-v1 ranking with the bundled prefix",
-                ));
-            }
-            return Ok(full);
-        }
-        let mut full = Self::bundled_profile()?;
-        full.name = "expanded-v1-round-robin".into();
-        let mut present = [[false; EXPERTS]; BLOCKS];
-        for &(layer, id) in &full.pairs {
-            present[layer][id] = true;
-        }
-        for id in 0..EXPERTS {
-            for (layer, used) in present.iter().enumerate() {
-                if !used[id] {
-                    full.pairs.push((layer, id));
-                }
-            }
+    fn expanded_v1(bytes: &[u8]) -> io::Result<Self> {
+        let full = Self::parse(bytes, "embedded:expanded-v1.qprof".into())?;
+        if full.pairs.len() != BLOCKS * EXPERTS || !bytes[8..].starts_with(&BUNDLED_PROFILE[8..]) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "expected a full expanded-v1 ranking with the bundled prefix",
+            ));
         }
         Ok(full)
     }
@@ -310,8 +287,20 @@ mod tests {
 
     #[test]
     fn expanded_v1_complete_order_and_limits() {
+        use sha2::{Digest, Sha256};
+
         let old = Placement::bundled_profile().unwrap();
-        let mut full = Placement::expanded_v1(None).unwrap();
+        let bytes = EXPANDED_PROFILE;
+        assert_eq!(
+            format!("{:x}", Sha256::digest(bytes)),
+            "151a43454fd1821851dcd223cef3ae257097ba281f570b849184b907f0e0d9ea"
+        );
+        let mut full = Placement::expanded_profile().unwrap();
+        assert_eq!(full.name, "embedded:expanded-v1.qprof");
+        assert_eq!(
+            full.pairs,
+            Placement::parse(bytes, String::new()).unwrap().pairs
+        );
         assert_eq!(old.pairs.len(), 3642);
         assert!(full.pairs.starts_with(&old.pairs));
         assert_eq!(full.pairs.len(), 10240);
@@ -327,22 +316,18 @@ mod tests {
         let mut clipped = full.clone();
         clipped.fit_expert_budget(6832 << 20).unwrap();
         assert_eq!(clipped.ordered_digest(), old.ordered_digest());
-        let mut data = BUNDLED_PROFILE.to_vec();
-        assert!(Placement::expanded_v1(Some(&data)).is_err());
-        data[4..8].copy_from_slice(&10240u32.to_le_bytes());
-        for &(layer, expert) in &full.pairs[3642..] {
-            data.extend([layer as u8, 0, expert as u8, 0, 0, 0, 0, 0]);
+        assert!(Placement::expanded_v1(BUNDLED_PROFILE).is_err());
+        let mut data = bytes.to_vec();
+        // Preserve uniqueness and score order so only the prefix check fails.
+        for offset in 0..4 {
+            data.swap(8 + offset, 16 + offset);
         }
-        assert_eq!(
-            Placement::expanded_v1(Some(&data)).unwrap().pairs,
-            full.pairs
-        );
-        data.swap(8, 16);
-        assert!(Placement::expanded_v1(Some(&data)).is_err());
-        data.swap(8, 16);
+        assert!(Placement::parse(&data, String::new()).is_ok());
+        assert!(Placement::expanded_v1(&data).is_err());
+        data.copy_from_slice(bytes);
         let last = data.len() - 8;
         data.copy_within(last - 8..last, last);
-        assert!(Placement::expanded_v1(Some(&data)).is_err());
+        assert!(Placement::expanded_v1(&data).is_err());
         let digest = full.ordered_digest();
         full.pairs.swap(4000, 4001);
         assert_ne!(full.ordered_digest(), digest);

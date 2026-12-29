@@ -163,6 +163,7 @@ impl Geometry {
             placement: None,
             ranking: None,
             initial_resident_bytes: 0,
+            initial_resident_experts: 0,
             wddm_reserve_bytes,
             actual_free_bytes: 0,
             selected_free_bytes: 0,
@@ -218,6 +219,7 @@ struct GeometryAdmission {
     placement: Option<String>,
     ranking: Option<String>,
     initial_resident_bytes: u64,
+    initial_resident_experts: usize,
     actual_free_bytes: u64,
     selected_free_bytes: u64,
     wddm_reserve_bytes: u64,
@@ -233,6 +235,34 @@ impl std::fmt::Display for FixedGeometryAdmissionError {
 }
 
 impl std::error::Error for FixedGeometryAdmissionError {}
+
+// Resolve the fixed reference before reserving adaptive slots. The cache
+// identifies that reference, while the startup log reports actual residency.
+fn fit_placement(
+    placement: &mut Placement,
+    budget: u64,
+    fitted: bool,
+    geometry: Option<&mut GeometryAdmission>,
+) -> io::Result<(usize, Option<FittedReference>)> {
+    let mut plan = geometry.filter(|r| matches!(r.policy, Geometry::Expanded { .. }));
+    if plan.as_deref().is_some_and(GeometryAdmission::expanded) {
+        *placement = Placement::expanded_profile()?;
+    }
+    let slots = placement.pairs.len();
+    placement.fit_expert_budget(budget)?;
+    if let Some(receipt) = &mut plan {
+        receipt.ranking = Some(placement.name.clone());
+        receipt.placement = Some(placement.ordered_digest());
+    }
+    let reference = fitted
+        .then(|| placement.reserve_from_fit(budget))
+        .transpose()?;
+    if let Some(receipt) = plan {
+        receipt.initial_resident_experts = placement.pairs.len();
+        receipt.initial_resident_bytes = placement.expert_bytes() - placement.spare_bytes();
+    }
+    Ok((slots, reference))
+}
 
 impl GeometryAdmission {
     fn expanded(&self) -> bool {
@@ -274,6 +304,7 @@ impl GeometryAdmission {
                 "plan_id": format!("v1-{selected}"), "placement_sha256":self.placement,
                 "ranking": self.ranking, "expanded":self.expanded(),
                 "initial_resident_bytes":self.initial_resident_bytes,
+                "initial_resident_experts":self.initial_resident_experts,
                 "level": if selected==highest {"primary"} else {"fallback"},
                 "reason":reason, "primary_free_bytes":highest,
                 "wddm_reserve_bytes":self.wddm_reserve_bytes, "min_free_bytes":700*MIB,
@@ -489,26 +520,13 @@ impl<'a> Session<'a> {
         let mut reference = None;
         if capacity > 4096 || prefill {
             let budget = context.stats()?;
-            if context.1.as_ref().is_some_and(GeometryAdmission::expanded) {
-                *placement = Placement::expanded_profile()?;
-            }
-            let profile_slots = placement.pairs.len();
-            placement.fit_expert_budget(budget.expert_budget_bytes)?;
-            if let Some(receipt) = context
-                .1
-                .as_mut()
-                .filter(|r| matches!(r.policy, Geometry::Expanded { .. }))
-            {
-                receipt.ranking = Some(placement.name.clone());
-                receipt.placement = Some(placement.ordered_digest());
-            }
-            if fitted_hc0.is_some() {
-                reference = Some(placement.reserve_from_fit(budget.expert_budget_bytes)?);
-                if let Some(receipt) = &mut context.1 {
-                    receipt.initial_resident_bytes =
-                        placement.expert_bytes() - placement.spare_bytes();
-                }
-            }
+            let profile_slots;
+            (profile_slots, reference) = fit_placement(
+                placement,
+                budget.expert_budget_bytes,
+                fitted_hc0.is_some(),
+                context.1.as_mut(),
+            )?;
             if let Some(requested) = expert_limit {
                 eprintln!(
                     "profile arena: {}",
@@ -722,20 +740,33 @@ mod tests {
                 receipt.selected_free_bytes = selected;
                 let budget =
                     5_475_993_344 + selected - base - u64::from(capacity - 131_072) * 11_528;
-                let mut profile = Placement::expanded_v1(None).unwrap();
-                profile.fit_expert_budget(budget).unwrap();
-                let key = profile.ordered_digest();
+                let mut profile = Placement::bundled_profile().unwrap();
+                let (_, reference) =
+                    fit_placement(&mut profile, budget, true, Some(&mut receipt)).unwrap();
+                let reference = reference.unwrap();
                 let used = profile.expert_bytes();
-                let reference = profile.reserve_from_fit(budget).unwrap();
                 assert_eq!(profile.spares, [8, 16, 8]);
-                assert_eq!(profile.expert_bytes(), used);
+                assert_eq!(receipt.initial_resident_bytes + profile.spare_bytes(), used);
                 assert!(budget >= 2688 * MIB && used <= budget && budget - used < 2301952);
                 for (new, old) in reference.counts.into_iter().zip(previous) {
                     assert!(new <= old);
                 }
                 previous = reference.counts;
-                receipt.placement = Some(key);
+                assert!(receipt.placement.is_some());
                 let log = receipt.log();
+                assert_eq!(log["expanded"], selected > legacy);
+                assert_eq!(
+                    log["ranking"],
+                    if selected > legacy {
+                        "embedded:expanded-v1.qprof"
+                    } else {
+                        "default.qprof"
+                    }
+                );
+                assert_eq!(
+                    log["initial_resident_experts"],
+                    reference.counts.iter().sum::<u32>() - 32
+                );
                 receipt.actual_free_bytes += 1024 * MIB;
                 assert_eq!(log["plan_id"], receipt.log()["plan_id"]);
                 if selected == legacy - 512 * MIB {
