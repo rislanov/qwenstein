@@ -88,11 +88,13 @@ Tests used a 12 GB RTX 4070 Ti with constrained budgets. Physical 8 GB validatio
 
 ### Experimental 512K window
 
-Build the executable and backend DLL together from this branch. Physical validation is pending in [#35](https://github.com/rislanov/qwenstein/issues/35). The experiment requires an SM86 or SM89 GPU with at least 16 GB. Larger cards use the same budget for now. RTX 50 is outside this build.
+Build the executable and backend DLL together from the same revision. Use an SM86 or SM89 GPU with at least 16 GB of VRAM. The server uses the same fixed budgets on larger cards. This build does not support RTX 50.
+
+On an RTX 4070 Ti with 12 GB, the server [rejected 512K, and a separate manual launch at 128K succeeded](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8181282519). Separate [component tests](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8189106035) verified sparse attention at the last four positions and restored 5,760 MiB of history on the GPU without loading the model. Full 512K inference on 16, 24 and 32 GB cards remains unverified.
 
 Leave `QWENSTEIN_ENGINE_GEOMETRY` unset. Use a separate cache directory. Set the final server argument and client `limit.context` to exactly `524288`. With `limit.output` set to `32768`, the remaining 491,520 tokens include the chat template and tool definitions. A full KV and index history alone takes 5,760 MiB per snapshot. Check `QWENSTEIN_ENGINE_CACHE_RAM` before relying on full-session reuse.
 
-Check `geometry.profile` for `512k` and `geometry.level` for `primary` or `fallback`. Both require fixed admission after CUDA setup. The bundled profile enables automatic fitted placement. A custom profile or `--adapt 0` uses static placement with the same memory checks. This replaces the previous unqualified floating behavior at exactly 512K. The server rejects `floating`, compact overrides and insufficient memory at this size. To roll back, restart with the previous cache directory and restore the previous limit on both sides.
+Check `geometry.profile` for `512k` and `geometry.level` for `primary` or `fallback`. After CUDA setup, the server checks for about 14,585 MiB of free VRAM for Primary or 14,073 MiB for Fallback. If neither budget fits, startup fails. The server never shortens the requested window. The bundled profile enables automatic fitted placement. A custom profile or `--adapt 0` uses static placement with the same memory checks. This replaces the previous unqualified floating behavior at exactly 512K. The server rejects `floating`, compact overrides and insufficient memory at this size. To roll back, restart with the previous cache directory and restore the previous limit on both sides.
 
 ### Testing on a card with 12 GB or more
 

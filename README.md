@@ -127,6 +127,8 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 The last argument limits the prompt and reply together. Use `131072` for 128K. For 256K (`262144`), use a card with at least 12 GB of VRAM.
 
+**[Experimental 512K window](docs/running.md#experimental-512k-window).** Build from source and set both the server and client to `524288`. This requires an SM86 or SM89 GPU with at least 16 GB of VRAM. End-to-end inference at 512K has yet to be tested.
+
 The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account.
 
 ### 3. Send a prompt

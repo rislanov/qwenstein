@@ -88,11 +88,13 @@ Testovi su izvedeni na RTX 4070 Ti sa 12 GB uz ograničen budžet memorije. Prov
 
 ### Eksperimentalni kontekst od 512K
 
-Izgradite izvršnu datoteku i DLL zajedno iz ove grane. Provera na fizičkim karticama tek predstoji, videti [#35](https://github.com/rislanov/qwenstein/issues/35). Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Kartice većeg kapaciteta za sada koriste isti budžet. Ova verzija ne podržava RTX 50.
+Izgradite izvršnu datoteku i DLL iz iste revizije izvornog koda. Potrebna je kartica SM86 ili SM89 sa najmanje 16 GB video-memorije. Na karticama većeg kapaciteta server za sada koristi iste fiksne budžete. Ova verzija ne podržava RTX 50.
+
+Na kartici RTX 4070 Ti sa 12 GB server je [odbio pokretanje sa 512K, a zasebno ručno pokretanje sa 128K je uspelo](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8181282519). U [zasebnim testovima](https://github.com/rislanov/qwenstein/issues/35#issuecomment-8189106035) bez učitavanja modela proverili smo mehanizam retke pažnje na poslednje četiri pozicije i obnovili 5760 MiB istorije na GPU-u. Rad modela sa punim kontekstom od 512K na karticama sa 16, 24 i 32 GB još nije proveren.
 
 Ostavite `QWENSTEIN_ENGINE_GEOMETRY` nepodešenom. Koristite poseban direktorijum keša. Postavite poslednji argument servera i `limit.context` klijenta na tačno `524288`. Ako je `limit.output` podešen na `32768`, za ulaz ostaje 491.520 tokena uključujući šablon razgovora i opise alata. U punom snimku samo istorija KV i indeksa zauzima 5760 MiB. Za ponovno korišćenje celog snimka proverite ograničenje `QWENSTEIN_ENGINE_CACHE_RAM`.
 
-Proverite da je `geometry.profile` jednak `512k`, a `geometry.level` jednak `primary` ili `fallback`. Posle pripreme CUDA okruženja server proverava fiksni budžet, prvo osnovni pa po potrebi rezervni. Uz priloženi profil server automatski bira raspored eksperata. Prilagođeni profil ili `--adapt 0` koristi statički raspored uz iste provere memorije. Ranije se pri ovoj veličini koristio neprovereni režim `floating`. Sada pri 512K server odbija `floating`, profile za 8 GB i pokretanje sa nedovoljno memorije. Za povratak vratite prethodni direktorijum keša i oba ograničenja, pa ponovo pokrenite server.
+Proverite da je `geometry.profile` jednak `512k`, a `geometry.level` jednak `primary` ili `fallback`. Posle pripreme CUDA okruženja potrebno je oko 14.585 MiB slobodne video-memorije za osnovni budžet ili 14.073 MiB za rezervni. Ako nema dovoljno memorije ni za jedan budžet, server odbija pokretanje. Ne smanjuje automatski veličinu konteksta. Uz priloženi profil server automatski bira raspored eksperata. Prilagođeni profil ili `--adapt 0` koristi statički raspored uz iste provere memorije. Ranije se pri ovoj veličini koristio neprovereni režim `floating`. Sada pri 512K server odbija `floating`, profile za 8 GB i pokretanje sa nedovoljno memorije. Za povratak vratite prethodni direktorijum keša i oba ograničenja, pa ponovo pokrenite server.
 
 ### Provera na kartici sa najmanje 12 GB
 
