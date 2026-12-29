@@ -262,6 +262,7 @@ lib,runtime::engine::route_log::tests::publishes_complete_prefill_and_decode_rec
 lib,runtime::engine::tests::compact_geometry_preserves_prefill_and_adaptive_slots,0,local,pass,ordinary
 lib,runtime::engine::tests::fixed_expert_pools_shrink_with_capacity_at_each_tier,0,local,pass,ordinary
 lib,runtime::engine::tests::geometry_policy,0,local,pass,ordinary
+lib,runtime::engine::tests::long_context_geometry,0,local,pass,ordinary
 lib,runtime::engine::tests::load_budget,2,the original GGUF shards and exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::gates::gate_fixed,4,"both pinned GGUF shards, a frozen tape and exclusive Ada GPU",pass,ignored
 lib,runtime::engine::gates::gate_soak,4,"original GGUF, exclusive Ada GPU and the pinned Rust build environment",pass,ignored

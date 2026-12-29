@@ -78,6 +78,13 @@ static_assert(geometry_free(6'144 * mib - 1, 6'656 * mib) == 0);
 static_assert(geometry_free(11'000 * mib, 6'656 * mib, true) == 6'144 * mib);
 static_assert(geometry_free(6'144 * mib - 1, 6'656 * mib, true) == 0);
 
+constexpr size_t long_primary = 15'293'104'128ULL;
+constexpr size_t long_fallback = long_primary - 512 * mib;
+static_assert(geometry_free(long_primary, long_primary) == long_primary);
+static_assert(geometry_free(long_primary - 1, long_primary) == long_fallback);
+static_assert(geometry_free(long_fallback, long_primary) == long_fallback);
+static_assert(geometry_free(long_fallback - 1, long_primary) == 0);
+
 constexpr size_t geometry_after_rejection(size_t attempted, size_t primary, int status) {
     return status == QW_ENOMEM && attempted == primary ? primary - 512 * mib : 0;
 }
@@ -264,13 +271,14 @@ int initialize(qw_ctx& ctx, const uint64_t* expert_limit, GeometryAdmission* geo
     return ctx.prefill_stream ? qw_prefill_stream_layout(ctx) : QW_OK;
 }
 
-int prepare_device(int& device, uint32_t* compact = nullptr) {
+int prepare_device(int& device, uint32_t* compact = nullptr, uint64_t* total_bytes = nullptr) {
     const int primary = qw_prepare_primary(nullptr);
     if (primary != QW_OK) return primary;
     cudaDeviceProp props{};
     if (cudaGetDevice(&device) != cudaSuccess ||
         cudaGetDeviceProperties(&props, device) != cudaSuccess || !check_device(props)) return QW_ECUDA;
     if (compact) *compact = compact_device(props.totalGlobalMem);
+    if (total_bytes) *total_bytes = props.totalGlobalMem;
     return QW_OK;
 }
 }
@@ -279,6 +287,12 @@ int qw_device_profile(uint32_t* compact) {
     if (!compact) return QW_EINVAL;
     int device;
     return prepare_device(device, compact);
+}
+
+int qw_device_memory(uint32_t* compact, uint64_t* total_bytes) {
+    if (!compact || !total_bytes) return QW_EINVAL;
+    int device;
+    return prepare_device(device, compact, total_bytes);
 }
 
 int qw_check_device() {

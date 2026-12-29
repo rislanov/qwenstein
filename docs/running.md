@@ -2,7 +2,7 @@
 
 [English](running.md) · [Русский](running_RU.md) · [Srpski](running_SR.md)
 
-From the repository root after [building](development.md) and [restoring inputs](model.md), run in PowerShell. The last argument covers prompt and output together (4096–262144 IDs).
+From the repository root after [building](development.md) and [restoring inputs](model.md), run in PowerShell. The last argument covers prompt and output together (normally 4096–262144 IDs, or exactly 524288 for the experiment below).
 
 ```powershell
 $model = '..\qwenstein-artifacts\252c8a4e'
@@ -58,7 +58,7 @@ Set variables before launch. For instance, `$env:QWENSTEIN_ENGINE_CACHE_DIR = '.
 | `--cpu-workers N` | `auto` | Set a positive upper limit on CPU workers for `serve`, `bench` or `kld`. For example, use `--cpu-workers 4`. Omit the flag or pass `auto` to restore automatic selection. |
 | `QWEN_ON_DEMAND` | Off | Set to `1` for experimental on-demand expert loading on eligible warm turns. Unset to roll back. |
 | `QWENSTEIN_LIVE_HARDWARE` | On with live telemetry | Set to `0` before launch to disable the shared Windows CPU, GPU, PCIe and disk sampler. [Measurement scope](../tools/live/README.md#windows-host-counters) |
-| `QWENSTEIN_ENGINE_GEOMETRY` | Automatic by GPU and context size | Use `floating` only on cards with 12 GB or more. See the test overrides below. |
+| `QWENSTEIN_ENGINE_GEOMETRY` | Automatic by GPU and context size | Use `floating` only on cards with 12 GB or more and outside 512K. See the test overrides below. |
 | `QWENSTEIN_ENGINE_PREFILL_RETRY` | Enabled | Use `0` to diagnose a delayed CPU job without chunk retry. Unset to restore retry. |
 | `QWENSTEIN_ENGINE_BARE_BOOLEAN` | `1` | Use `0` for strict parsing of boolean tool arguments. Set `1` to restore compatible parsing. |
 | `QWENSTEIN_ENGINE_CACHE_RAM` | Minimum of 16 GiB, 25% of RAM and RAM minus GGUF size minus 16 GiB. A zero result from the formula gives a 512 MiB active-session and shared-prefix cache. | Set a limit to fit available RAM, or `0` to disable this tier. Unset to restore the formula. The server pauses RAM cache reuse under system memory pressure. |
@@ -85,6 +85,14 @@ After CUDA workspace setup the server tries Primary first. It switches to Fallba
 At 64K both modes use 4096-token chunks. In `server policy`, check that `geometry.profile` is `8gb`. Inspect `geometry.level`, `geometry.reason`, `prefill_chunk` and `slots_per_pool` to confirm the selection.
 
 Tests used a 12 GB RTX 4070 Ti with constrained budgets. Physical 8 GB validation is pending in [#32](https://github.com/rislanov/qwenstein/issues/32). At 4K, Primary matched 5550 of 5952 top tokens in the diagnostic Quick check, three below the minimum. Both budgets passed the diagnostic Full check.
+
+### Experimental 512K window
+
+Build the executable and backend DLL together from this branch. Physical validation is pending in [#35](https://github.com/rislanov/qwenstein/issues/35). The experiment requires an SM86 or SM89 GPU with at least 16 GB. Larger cards use the same budget for now. RTX 50 is outside this build.
+
+Leave `QWENSTEIN_ENGINE_GEOMETRY` unset. Use a separate cache directory. Set the final server argument and client `limit.context` to exactly `524288`. With `limit.output` set to `32768`, the remaining 491,520 tokens include the chat template and tool definitions. A full KV and index history alone takes 5,760 MiB per snapshot. Check `QWENSTEIN_ENGINE_CACHE_RAM` before relying on full-session reuse.
+
+Check `geometry.profile` for `512k` and `geometry.level` for `primary` or `fallback`. Both require fixed admission after CUDA setup. The bundled profile enables automatic fitted placement. A custom profile or `--adapt 0` uses static placement with the same memory checks. This replaces the previous unqualified floating behavior at exactly 512K. The server rejects `floating`, compact overrides and insufficient memory at this size. To roll back, restart with the previous cache directory and restore the previous limit on both sides.
 
 ### Testing on a card with 12 GB or more
 
@@ -128,4 +136,4 @@ If startup or the first request fails, look for the full error in the server con
 | `open device arena: backend status 2` | Memory allocation failed. Close other GPU applications and rerun `info`. On 12 GB cards aim for about 10 GiB free. For 8 GB see the profile above. |
 | First start appears to stall | ZIP 0.1.0 can verify silently after `CPU placement`. In builds from these sources, the terminal shows bytes per shard on stderr. Redirected logs show only start and result lines or a cache hit. Wait for the listening address. If a hash fails, [check the files](model.md). |
 
-**12 GB and larger cards only.** To size the GPU allocation from available memory, set `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` in the server shell and restart the server. If allocation still fails, try a smaller context and lower the client limit to match. Set the variable back to `fixed` before restarting to restore the default.
+**12 GB and larger cards, except at 512K.** To size the GPU allocation from available memory, set `$env:QWENSTEIN_ENGINE_GEOMETRY = 'floating'` in the server shell and restart the server. If allocation still fails, try a smaller context and lower the client limit to match. Set the variable back to `fixed` before restarting to restore the default.

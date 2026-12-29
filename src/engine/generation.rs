@@ -79,18 +79,23 @@ impl Context {
 }
 
 fn fixed_server_capacity(capacity: u32) -> bool {
-    (4096..=262_144).contains(&capacity)
+    (4096..=262_144).contains(&capacity) || capacity == Session::LONG_CONTEXT
 }
 
 #[cfg(test)]
 #[test]
 fn fixed_server_geometry_covers_the_qualified_range() {
     for capacity in [
-        4096, 4097, 8192, 32_768, 65_536, 100_000, 131_072, 196_608, 262_144,
+        4096, 4097, 8192, 32_768, 65_536, 100_000, 131_072, 196_608, 262_144, 524_288,
     ] {
         assert!(fixed_server_capacity(capacity), "capacity {capacity}");
+        assert!(Session::fitted_capacity(capacity, false));
+        assert_eq!(
+            Session::fitted_capacity(capacity, true),
+            matches!(capacity, 131_072 | 262_144)
+        );
     }
-    for capacity in [4095, 262_145, 524_288] {
+    for capacity in [4095, 262_145, 524_287, 524_289, 1_048_576] {
         assert!(!fixed_server_capacity(capacity), "capacity {capacity}");
     }
 }
@@ -1228,10 +1233,14 @@ impl<'a> Session<'a> {
         // Select from total VRAM before registering weights. Native admission
         // measures free memory separately after preparing the CUDA workspaces.
         let mut compact = 0;
+        let mut total_bytes = 0;
         status(
-            unsafe { ffi::qw_device_profile(&mut compact) },
+            unsafe { ffi::qw_device_memory(&mut compact, &mut total_bytes) },
             "check CUDA device",
         )?;
+        if fixed_geometry && capacity == Self::LONG_CONTEXT {
+            Geometry::check_long_context_device(total_bytes)?;
+        }
         let policy = Geometry::select(
             fixed_geometry,
             compact != 0,
@@ -1374,18 +1383,21 @@ impl<'a> Session<'a> {
         fixed_server_capacity(capacity)
     }
 
+    fn fitted_capacity(capacity: u32, hc0: bool) -> bool {
+        if hc0 {
+            matches!(capacity, 131_072 | 262_144)
+        } else {
+            Self::exact_fitted_capacity(capacity)
+        }
+    }
+
     fn load_fitted_server_with_hc0(
         model: Arc<Model>,
         weights: &'a MappedWeights<'_>,
         capacity: u32,
         hc0: bool,
     ) -> io::Result<Self> {
-        let supported = if hc0 {
-            matches!(capacity, 131_072 | 262_144)
-        } else {
-            Self::exact_fitted_capacity(capacity)
-        };
-        if !supported {
+        if !Self::fitted_capacity(capacity, hc0) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "fitted A2 is unavailable at this context capacity",
