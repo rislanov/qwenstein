@@ -330,16 +330,18 @@ pub fn serve_with_mode(
         session.configure_prompt_cache(cache_ram - text_memo_bytes, full_cache)?;
     }
     let budget = session.budget()?;
+    let geometry = session.geometry_receipt();
+    let prefill_chunk = session.prefill_chunk_size();
     let cache_disk = if disk_on {
         let disk = (|| {
             let dir = cache_dir
                 .as_deref()
                 .ok_or_else(|| io::Error::other("LOCALAPPDATA is unavailable for the cache"))?;
             let profile = Path::new("profiles/default.qprof");
-            let geometry = session.geometry_receipt();
             let policy = json!({
                 "capacity": capacity, "kv": "Q8_0", "mode": format!("{mode:?}"),
                 "boolean": format!("{bare_boolean:?}"), "prefill_retry": session.prefill_retry_enabled(),
+                "memory_profile": geometry["profile"], "prefill_chunk": prefill_chunk,
                 "geometry": geometry["level"], "selected_bytes": geometry["selected_free_bytes"],
                 "slots": budget.slots_per_pool, "arena_bytes": budget.arena_bytes,
             });
@@ -387,7 +389,7 @@ pub fn serve_with_mode(
             },
             "profile": "profiles/default.qprof",
             "slots_per_pool": budget.slots_per_pool,
-            "geometry": session.geometry_receipt(),
+            "geometry": geometry, "prefill_chunk": prefill_chunk,
             "reserve_slots": session.fitted_reserve(),
             "expert_budget_bytes": budget.expert_budget_bytes,
             "arena_bytes": budget.arena_bytes,

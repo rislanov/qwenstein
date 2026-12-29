@@ -20,6 +20,7 @@ pub(super) mod phase_profile;
 mod route_log;
 
 const MIB: u64 = 1024 * 1024;
+const COMPACT_GEOMETRY_BYTES: u64 = 6656 * MIB;
 const PRIMARY_GEOMETRY_BYTES: u64 = 10_998_136_832;
 // WDDM can reduce the process budget after committing the arena.
 const FIXED_GEOMETRY_WDDM_RESERVE: u64 = 384 * MIB;
@@ -31,6 +32,8 @@ const PREFILL_NT_SHIFT: u32 = 8;
 const WINDOW_ROLLBACK: u32 = 1 << 14;
 const DECODE_ONLY: u32 = 1 << 15;
 const FITTED_HC0: u32 = 1 << 16;
+const COMPACT: u32 = 1 << 17;
+const FORCE_FALLBACK: u32 = 1 << 18;
 
 fn fixed_wddm_reserve(capacity: u32) -> u64 {
     if capacity == 4096 {
@@ -41,15 +44,74 @@ fn fixed_wddm_reserve(capacity: u32) -> u64 {
     }
 }
 
-fn geometry_is_fixed(value: Option<&std::ffi::OsStr>) -> io::Result<bool> {
-    match value {
-        None => Ok(true),
-        Some(value) if value == "fixed" => Ok(true),
-        Some(value) if value == "floating" => Ok(false),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "QWENSTEIN_ENGINE_GEOMETRY must be fixed or floating",
-        )),
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Geometry {
+    Floating,
+    Fixed,
+    Fixed4K,
+    Compact,
+    CompactFallback,
+}
+
+impl Geometry {
+    fn select(
+        fixed: bool,
+        compact_device: bool,
+        capacity: u32,
+        value: Option<&std::ffi::OsStr>,
+    ) -> io::Result<Self> {
+        let invalid = |message| io::Error::new(io::ErrorKind::InvalidInput, message);
+        let policy = match value {
+            Some(v) if v == "8gb" => Self::Compact,
+            Some(v) if v == "8gb-fallback" => Self::CompactFallback,
+            Some(v) if v == "fixed-4k" && !compact_device => Self::Fixed4K,
+            Some(v) if v == "floating" && !compact_device => Self::Floating,
+            Some(v) if v != "fixed" => {
+                return Err(invalid(if compact_device {
+                    "the 8 GB profile requires fixed, 8gb or 8gb-fallback geometry"
+                } else {
+                    "QWENSTEIN_ENGINE_GEOMETRY must be fixed, floating, fixed-4k, 8gb or 8gb-fallback"
+                }));
+            }
+            _ if compact_device => Self::Compact,
+            _ if fixed => Self::Fixed,
+            _ => Self::Floating,
+        };
+        if policy.compact() && capacity > 131_072 {
+            return Err(invalid(
+                "the experimental 8 GB profile allows at most 131072 tokens including output",
+            ));
+        }
+        Ok(policy)
+    }
+
+    fn compact(self) -> bool {
+        matches!(self, Self::Compact | Self::CompactFallback)
+    }
+
+    fn prefill_chunk(self, capacity: u32) -> u32 {
+        if self.compact() || self == Self::Fixed4K || capacity < 8192 {
+            4096
+        } else {
+            8192
+        }
+    }
+
+    fn admission(self, capacity: u32) -> Option<GeometryAdmission> {
+        let (primary_free_bytes, wddm_reserve_bytes) = match self {
+            Self::Floating => return None,
+            Self::Fixed | Self::Fixed4K => (PRIMARY_GEOMETRY_BYTES, fixed_wddm_reserve(capacity)),
+            Self::Compact | Self::CompactFallback => {
+                (COMPACT_GEOMETRY_BYTES, FIXED_GEOMETRY_WDDM_RESERVE)
+            }
+        };
+        Some(GeometryAdmission {
+            policy: self,
+            primary_free_bytes,
+            wddm_reserve_bytes,
+            actual_free_bytes: 0,
+            selected_free_bytes: 0,
+        })
     }
 }
 
@@ -94,8 +156,9 @@ pub struct Budget {
     pub slot_generation: u32,
 }
 
-#[derive(Default)]
 struct GeometryAdmission {
+    policy: Geometry,
+    primary_free_bytes: u64,
     actual_free_bytes: u64,
     selected_free_bytes: u64,
     wddm_reserve_bytes: u64,
@@ -119,22 +182,24 @@ impl GeometryAdmission {
             FixedGeometryAdmissionError(format!(
                 "{error}. Fixed expert geometry: CUDA free={} B, primary={} B, fallback={} B, selected={} B",
                 self.actual_free_bytes,
-                PRIMARY_GEOMETRY_BYTES,
-                PRIMARY_GEOMETRY_BYTES - 512 * MIB,
+                self.primary_free_bytes,
+                self.primary_free_bytes - 512 * MIB,
                 self.selected_free_bytes,
             )),
         )
     }
 
     fn log(&self) -> serde_json::Value {
-        let primary = self.selected_free_bytes == PRIMARY_GEOMETRY_BYTES;
+        let primary = self.selected_free_bytes == self.primary_free_bytes;
         serde_json::json!({
             "mode": "fixed",
+            "profile": if self.policy.compact() { "8gb" } else { "standard" },
             "level": if primary { "primary" } else { "fallback" },
             "reason": if primary { "primary-admitted" }
-                else if self.actual_free_bytes >= PRIMARY_GEOMETRY_BYTES { "primary-arena-rejected" }
+                else if self.policy == Geometry::CompactFallback { "forced-fallback" }
+                else if self.actual_free_bytes >= self.primary_free_bytes { "primary-arena-rejected" }
                 else { "primary-free-memory-below-floor" },
-            "primary_free_bytes": PRIMARY_GEOMETRY_BYTES,
+            "primary_free_bytes": self.primary_free_bytes,
             "wddm_reserve_bytes": self.wddm_reserve_bytes,
             "selected_free_bytes": self.selected_free_bytes,
             "actual_free_bytes": self.actual_free_bytes,
@@ -146,7 +211,7 @@ struct Context(NonNull<c_void>, Option<GeometryAdmission>);
 
 impl Context {
     fn open(capacity: u32) -> io::Result<Self> {
-        Self::open_window(capacity, 1, false, false, None, false, false)
+        Self::open_window(capacity, 1, false, false, None, false, Geometry::Floating)
     }
 
     fn open_window(
@@ -156,10 +221,8 @@ impl Context {
         prefill: bool,
         expert_limit: Option<u64>,
         hc0: bool,
-        fixed_geometry: bool,
+        policy: Geometry,
     ) -> io::Result<Self> {
-        let fixed_geometry = fixed_geometry
-            && geometry_is_fixed(std::env::var_os("QWENSTEIN_ENGINE_GEOMETRY").as_deref())?;
         let mut flags = if capacity > 4096 || prefill {
             FIT_EXPERT_BUDGET
         } else {
@@ -193,16 +256,19 @@ impl Context {
         if hc0 {
             flags |= FITTED_HC0;
         }
-        let geometry_reserve = if fixed_geometry {
-            fixed_wddm_reserve(capacity)
-        } else {
-            0
-        };
+        if policy.compact() {
+            flags |= COMPACT;
+        }
+        if policy == Geometry::CompactFallback {
+            flags |= FORCE_FALLBACK;
+        }
+        let mut geometry = policy.admission(capacity);
+        let geometry_reserve = geometry.as_ref().map_or(0, |g| g.wddm_reserve_bytes);
         let config = Config {
             capacity,
             max_window,
-            prefill_chunk: if prefill && capacity >= 8192 {
-                8192
+            prefill_chunk: if prefill {
+                policy.prefill_chunk(capacity)
             } else {
                 4096
             },
@@ -210,16 +276,12 @@ impl Context {
             vram_reserve: (if prefill { 700 } else { 768 }) * MIB + geometry_reserve,
         };
         let mut ctx = std::ptr::null_mut();
-        let mut geometry = fixed_geometry.then_some(GeometryAdmission {
-            wddm_reserve_bytes: geometry_reserve,
-            ..GeometryAdmission::default()
-        });
         // The native owner reads the config and writes the handle before returning.
         let code = unsafe {
             match (&mut geometry, expert_limit) {
                 (Some(receipt), None) => ffi::qw_open_fixed_geometry(
                     &config,
-                    PRIMARY_GEOMETRY_BYTES,
+                    receipt.primary_free_bytes,
                     &mut receipt.actual_free_bytes,
                     &mut receipt.selected_free_bytes,
                     &mut ctx,
@@ -284,7 +346,10 @@ impl<'a> Session<'a> {
 
     #[cfg(test)]
     pub(crate) fn simulate_fixed_geometry_rejection() -> io::Error {
-        GeometryAdmission::default().open_error(io::ErrorKind::OutOfMemory.into())
+        Geometry::Fixed
+            .admission(4096)
+            .unwrap()
+            .open_error(io::ErrorKind::OutOfMemory.into())
     }
 
     pub fn load_reference_layers(
@@ -300,7 +365,7 @@ impl<'a> Session<'a> {
             &mut Placement::control(),
             None,
             None,
-            false,
+            Geometry::Floating,
         )
         .map(|(session, _)| session)
     }
@@ -314,7 +379,7 @@ impl<'a> Session<'a> {
         placement: &mut Placement,
         expert_limit: Option<u64>,
         fitted_hc0: Option<bool>,
-        fixed_geometry: bool,
+        policy: Geometry,
     ) -> io::Result<(Self, Option<FittedReference>)> {
         let prefill = arena.is_some();
         let context = Context::open_window(
@@ -324,7 +389,7 @@ impl<'a> Session<'a> {
             prefill,
             expert_limit,
             fitted_hc0.unwrap_or(false),
-            fixed_geometry,
+            policy,
         )?;
         let mut reference = None;
         if capacity > 4096 || prefill {
@@ -520,15 +585,86 @@ mod tests {
     fn geometry_policy() {
         use std::ffi::OsStr;
 
-        assert!(geometry_is_fixed(None).unwrap());
-        assert!(geometry_is_fixed(Some(OsStr::new("fixed"))).unwrap());
-        assert!(!geometry_is_fixed(Some(OsStr::new("floating"))).unwrap());
+        let select = |small, value: Option<&str>, capacity| {
+            Geometry::select(true, small, capacity, value.map(OsStr::new))
+        };
+        assert_eq!(select(false, None, 262144).unwrap(), Geometry::Fixed);
+        assert_eq!(select(false, Some("fixed"), 4096).unwrap(), Geometry::Fixed);
         assert_eq!(
-            geometry_is_fixed(Some(OsStr::new("invalid")))
-                .unwrap_err()
-                .kind(),
+            select(false, Some("floating"), 65536).unwrap(),
+            Geometry::Floating
+        );
+        assert_eq!(
+            select(false, Some("invalid"), 4096).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
+        assert_eq!(select(true, None, 65536).unwrap(), Geometry::Compact);
+        assert_eq!(
+            select(true, Some("fixed"), 4096).unwrap(),
+            Geometry::Compact
+        );
+        assert_eq!(
+            select(false, Some("8gb"), 65536).unwrap(),
+            Geometry::Compact
+        );
+        let fallback = select(false, Some("8gb-fallback"), 65536).unwrap();
+        assert_eq!(fallback, Geometry::CompactFallback);
+        assert_eq!(fallback.prefill_chunk(65536), 4096);
+        let mut forced = fallback.admission(65536).unwrap();
+        forced.actual_free_bytes = 11000 * MIB;
+        forced.selected_free_bytes = 6144 * MIB;
+        assert_eq!(forced.log()["reason"], "forced-fallback");
+        let control = select(false, Some("fixed-4k"), 65536).unwrap();
+        assert_eq!(control.prefill_chunk(65536), 4096);
+        assert_eq!(
+            control.admission(65536).unwrap().primary_free_bytes,
+            PRIMARY_GEOMETRY_BYTES
+        );
+        assert!(select(true, Some("fixed-4k"), 65536).is_err());
+        assert!(select(true, Some("floating"), 65536).is_err());
+        assert_eq!(select(true, None, 131_072).unwrap(), Geometry::Compact);
+        assert_eq!(
+            select(false, Some("8gb"), 131_072).unwrap(),
+            Geometry::Compact
+        );
+        assert!(select(true, None, 131_073).is_err());
+        assert!(select(false, Some("8gb-fallback"), 131_073).is_err());
+        assert_eq!(
+            Geometry::select(false, false, 524288, None).unwrap(),
+            Geometry::Floating
+        );
+        assert!(Geometry::select(false, true, 524288, None).is_err());
+    }
+
+    #[test]
+    fn compact_geometry_preserves_prefill_and_adaptive_slots() -> io::Result<()> {
+        for (capacity, level, free, lease, expected) in [
+            (65_536, "primary", 6656, 1536, [206, 674, 240]),
+            (65_536, "fallback", 6144, 1536, [157, 526, 168]),
+            (131_072, "primary", 6656, 1328, [134, 461, 145]),
+            (131_072, "fallback", 6144, 768, [76, 301, 90]),
+        ] {
+            // Prepare for the largest chunk before CUDA selects the final budget.
+            assert_eq!(Geometry::Compact.prefill_chunk(capacity), 4096);
+            assert_eq!(Geometry::Fixed.prefill_chunk(capacity), 8192);
+            let mut receipt = Geometry::Compact.admission(capacity).unwrap();
+            assert_eq!(receipt.primary_free_bytes, 6656 * MIB);
+            assert_eq!(receipt.wddm_reserve_bytes, 384 * MIB);
+            receipt.actual_free_bytes = free * MIB;
+            receipt.selected_free_bytes = free * MIB;
+            assert_eq!(receipt.log()["level"], level);
+            assert_eq!(receipt.log()["profile"], "8gb");
+            // Same fixed layout as the 128K control, minus unused token rows.
+            let budget = 5_475_993_344 + u64::from(131_072 - capacity) * 11_528 + free * MIB
+                - PRIMARY_GEOMETRY_BYTES;
+            assert!((lease * MIB..2688 * MIB).contains(&budget));
+            let mut placement = Placement::bundled_profile()?;
+            placement.fit_expert_budget(budget)?;
+            assert_eq!(placement.reserve_from_fit(budget)?.counts, expected);
+            assert_eq!(placement.spares, [8, 16, 8]);
+            assert!(!placement.counts().contains(&0));
+        }
+        Ok(())
     }
 
     #[test]

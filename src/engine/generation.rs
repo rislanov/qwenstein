@@ -34,8 +34,49 @@ const TIMEOUT: i32 = 4;
 const CPU_FAILURE: i32 = 8;
 const BATCH_PREFILL_MIN: usize = 64;
 const PREFILL_CHUNK: usize = 4096;
+const SMALL_PREFILL_CHUNK: usize = PREFILL_CHUNK / 2;
 const JOINED_PREFILL_CHUNK: usize = 2 * PREFILL_CHUNK;
 pub(in crate::runtime) const MAX_WINDOW: usize = 8;
+
+fn effective_prefill_chunk(capacity: usize, supports: impl Fn(usize) -> bool) -> usize {
+    if supports(JOINED_PREFILL_CHUNK) {
+        JOINED_PREFILL_CHUNK
+    } else if capacity >= PREFILL_CHUNK && !supports(PREFILL_CHUNK) && supports(SMALL_PREFILL_CHUNK)
+    {
+        SMALL_PREFILL_CHUNK
+    } else {
+        // A short context or route capture can also disable the 4096-row job.
+        PREFILL_CHUNK
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn prefill_chunk_respects_admitted_rows() {
+    for (capacity, limit, expected) in [
+        (3072, 3072, 4096),
+        (131_072, 0, 4096),
+        (131_072, 8192, 8192),
+        (65_536, 4096, 4096),
+        (100_000, 2048, 2048),
+        (131_072, 4096, 4096),
+        (131_072, 2048, 2048),
+    ] {
+        assert_eq!(effective_prefill_chunk(capacity, |n| n <= limit), expected);
+    }
+}
+
+impl Context {
+    fn prefill_chunk_size(&self, capacity: usize) -> usize {
+        effective_prefill_chunk(capacity, |rows| self.uses_prefill_jobs(rows))
+    }
+
+    fn uses_prefill_jobs(&self, rows: usize) -> bool {
+        i32::try_from(rows)
+            .ok()
+            .is_some_and(|rows| unsafe { ffi::qw_prefill_uses_jobs(self.0.as_ptr(), rows) != 0 })
+    }
+}
 
 fn fixed_server_capacity(capacity: u32) -> bool {
     (4096..=262_144).contains(&capacity)
@@ -68,8 +109,26 @@ fn prefill_retry_first_chunk() -> io::Result<()> {
     let cold: Vec<u32> = serde_json::from_value(tape["cold"].clone())?;
     let decode: Vec<u32> = serde_json::from_value(tape["targets"].clone())?;
     let fresh = || Session::load_exact_fitted_server(Arc::clone(&model), &weights, capacity);
-    let first = &cold[..JOINED_PREFILL_CHUNK];
-    let second = &cold[JOINED_PREFILL_CHUNK..JOINED_PREFILL_CHUNK * 2];
+    let chunks = |s: &Session<'_>| {
+        let rows = s.prefill_chunk_size();
+        assert!(s.uses_prefill_jobs(rows));
+        let profile = s.geometry_receipt();
+        if profile["profile"] == "8gb"
+            && capacity > 65_536
+            && s.budget().unwrap().expert_budget_bytes < 1328 * MIB
+        {
+            assert_eq!(rows, SMALL_PREFILL_CHUNK);
+            assert!(!s.uses_prefill_jobs(PREFILL_CHUNK));
+        } else if profile["profile"] == "8gb"
+            || std::env::var_os("QWENSTEIN_ENGINE_GEOMETRY").is_some_and(|v| v == "fixed-4k")
+        {
+            assert_eq!(rows, PREFILL_CHUNK);
+            assert!(!s.uses_prefill_jobs(JOINED_PREFILL_CHUNK));
+        } else {
+            assert_eq!(rows, JOINED_PREFILL_CHUNK);
+        }
+        cold[..2 * rows].split_at(rows)
+    };
     let state = |s: &Session<'_>| -> io::Result<_> {
         Ok((
             s.position(),
@@ -100,7 +159,7 @@ fn prefill_retry_first_chunk() -> io::Result<()> {
             // Reset can publish restored slots in the other table. Each arm
             // starts from a fresh session so raw slot epochs are comparable.
             let mut session = fresh()?;
-            assert!(session.uses_prefill_jobs(JOINED_PREFILL_CHUNK));
+            let (first, second) = chunks(&session);
             let result = session.with_active_workers(|session| {
                 let next = match scenario {
                     "cold" => {
@@ -138,6 +197,7 @@ fn prefill_retry_first_chunk() -> io::Result<()> {
         }
     }
     fresh()?.with_active_workers(|session| {
+        let (first, second) = chunks(session);
         session.with_prefill_routes(|s| {
             s.prefill_chunk(first, false, |_, _| Ok(()))?;
             let before = state(s)?;
@@ -875,11 +935,9 @@ impl Generation {
     {
         let base = self.tokens.len();
         if ids.is_empty()
-            || ids.len() > JOINED_PREFILL_CHUNK
             || ids.len() > self.capacity - base
+            || ids.len() > context.prefill_chunk_size(self.capacity)
             || ids.iter().any(|&id| id as usize >= VOCAB)
-            || (ids.len() > PREFILL_CHUNK
-                && unsafe { ffi::qw_prefill_uses_jobs(context.0.as_ptr(), ids.len() as i32) } == 0)
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -1030,10 +1088,13 @@ impl<'a> Session<'a> {
         result
     }
 
+    pub(crate) fn prefill_chunk_size(&self) -> usize {
+        let capacity = self.generation.as_ref().map_or(0, |g| g.capacity);
+        self.context.prefill_chunk_size(capacity)
+    }
+
     pub(in crate::runtime) fn uses_prefill_jobs(&self, rows: usize) -> bool {
-        i32::try_from(rows).ok().is_some_and(|rows| unsafe {
-            ffi::qw_prefill_uses_jobs(self.context.0.as_ptr(), rows) != 0
-        })
+        self.context.uses_prefill_jobs(rows)
     }
 
     #[cfg(test)]
@@ -1164,7 +1225,25 @@ impl<'a> Session<'a> {
         } else {
             placement.clone()
         };
-        status(unsafe { ffi::qw_check_device() }, "check CUDA device")?;
+        // Select from total VRAM before registering weights. Native admission
+        // measures free memory separately after preparing the CUDA workspaces.
+        let mut compact = 0;
+        status(
+            unsafe { ffi::qw_device_profile(&mut compact) },
+            "check CUDA device",
+        )?;
+        let policy = Geometry::select(
+            fixed_geometry,
+            compact != 0,
+            capacity,
+            std::env::var_os("QWENSTEIN_ENGINE_GEOMETRY").as_deref(),
+        )?;
+        if policy != Geometry::Floating && (!placement.host_arena || expert_limit.is_some()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "fixed geometry requires a host expert arena without a separate expert cap",
+            ));
+        }
         let plan = Plan::read(weights)?;
         let experts = if placement.host_arena {
             let mut arena = ExpertArena::read(weights, &plan)?;
@@ -1189,7 +1268,7 @@ impl<'a> Session<'a> {
             &mut placement,
             expert_limit,
             fitted_hc0,
-            fixed_geometry,
+            policy,
         )?;
         let mut generation = Generation::open(&session.context, experts.clone(), capacity, eager)?;
         generation.warm_prefill_nt4 = warm_prefill_nt4;
@@ -1491,11 +1570,7 @@ impl<'a> Session<'a> {
                 return session.prefill_greedy(last);
             }
             let mut next = 0;
-            let chunk_size = if session.uses_prefill_jobs(JOINED_PREFILL_CHUNK) {
-                JOINED_PREFILL_CHUNK
-            } else {
-                PREFILL_CHUNK
-            };
+            let chunk_size = session.prefill_chunk_size();
             let end = base + ids.len();
             let boundaries = cuts.into_iter().filter(|&cut| cut > base && cut < end);
             let last_cut = boundaries.clone().last().unwrap_or(base);

@@ -34,7 +34,8 @@ enum { QW_FLAG_FIT_EXPERT_BUDGET = 1, QW_FLAG_QSA_BATCH = 16,
        QW_FLAG_PREFILL_NT = 64, QW_FLAG_PREFILL_CPU_TIME = 128,
        QW_PREFILL_NT_SHIFT = 8, QW_PREFILL_NT_MASK = 31,
        QW_FLAG_WINDOW_ROLLBACK = 1 << 14, QW_FLAG_DECODE_ONLY = 1 << 15,
-       QW_FLAG_FITTED_HC0 = 1 << 16 };
+       QW_FLAG_FITTED_HC0 = 1 << 16, QW_FLAG_COMPACT = 1 << 17,
+       QW_FLAG_FORCE_FALLBACK = 1 << 18 };
 
 typedef struct {
     int32_t role;
@@ -190,6 +191,8 @@ typedef struct {
 
 // Check the current device before loading the host expert arena.
 QW_API int qw_check_device(void);
+// Validate the device and report whether its total VRAM requires the 8 GB profile.
+QW_API int qw_device_profile(uint32_t* compact);
 QW_API int qw_open(const qw_config*, qw_ctx**);
 QW_API void qw_close(qw_ctx*);
 // A null context reports the current CUDA device before opening an executor.

@@ -22,10 +22,12 @@ Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we
 | Component | Required |
 |---|---|
 | OS | Windows x64 |
-| GPU | RTX 40 (Ada) or experimental RTX 30 (Ampere), 12 GB or more. About 10 GiB must be free after CUDA initialization. RTX 50 is unsupported. |
+| GPU | **Released ZIPs** · RTX 40 (Ada) or experimental RTX 30 (Ampere), 12 GB or more. About 10 GiB must be free after CUDA initialization. RTX 50 is unsupported. |
 | CPU | x86-64 with AVX2, FMA, F16C, BMI1 and BMI2. At least two logical processors must be available in the primary Windows processor group. |
 | RAM | Tested with 64 GB only. The prompt cache can use up to 16 GiB of RAM. |
 | Disk | 35.2 GB for the model, plus build space. The disk cache limit is the smaller of 32 GiB and 10% of free space at startup. |
+
+**Experimental 8 GB support for RTX 30 and 40.** Build from source using the instructions below. Set both server and client to `131072` tokens (128K, including output). The server selects Primary or Fallback automatically. Tests used a 12 GB card with a limited memory budget. [Setup and limitations](docs/running.md#settings-and-rollback)
 
 The default cache directory is `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Change the limits or disable caching](docs/running.md#settings-and-rollback)
 
@@ -93,7 +95,7 @@ Check the GPU and available VRAM.
 & $exe info
 ```
 
-Look for `sm_89` (RTX 40) or `sm_86` (experimental RTX 30), about 10 GiB (10,240 MiB) free and a `CPU placement` line. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
+Look for `sm_89` (RTX 40) or `sm_86` (experimental RTX 30) and a `CPU placement` line. On a 12 GB card, aim for about 10 GiB (10,240 MiB) free. By default the server uses one worker per available fast physical core and reserves a separate logical processor for the host thread. Append `--cpu-workers 4` to `serve` to cap the pool at four workers. [Startup troubleshooting](docs/running.md#startup-troubleshooting)
 
 ### 2. Choose the model folder and start the server
 
@@ -123,7 +125,7 @@ $second = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 & $exe serve $first $second 8080 131072
 ```
 
-The last argument sets the total token budget for the prompt and reply. Use `131072` for 128K or `262144` for 256K.
+The last argument limits the prompt and reply together. Use `131072` for 128K. For 256K (`262144`), use a card with at least 12 GB of VRAM.
 
 The published ZIP 0.1.0 can pause silently after `CPU placement` while the server verifies the files independently of the downloader. Builds from these sources show SHA-256 progress or a cache hit. A ZIP built from these sources can reuse the downloader result for unchanged files on local NTFS under the same account.
 

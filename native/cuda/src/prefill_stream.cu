@@ -125,11 +125,18 @@ struct QvMoeStream {
     void* packed{}, *tiles{};
     size_t ring_begin{}, arena_used{}, io_used{};
     RingSlot ring[3][prefill_ring_slots];
+    bool shared_ring{};
     int capacity{}, n{};
     WarmMode warm_mode{};
     int abort_warm_copy{};
 
     ~QvMoeStream() { if (host) cudaFreeHost(host); }
+
+    // One physical slot owns one event pair, even across layer formats.
+    // Fixed pitch keeps both halves disjoint during next-layer prefetch.
+    int ring_count() const { return shared_ring ? 1 : 3; }
+    RingSlot* ring_for(int pool) { return ring[shared_ring ? 0 : pool]; }
+    size_t ring_stride(int pool) const { return qw_slot_bytes(shared_ring ? 2 : pool); }
 
     bool map(uint8_t* memory, size_t bytes, int rows) {
         capacity = rows;
@@ -167,8 +174,8 @@ struct QvMoeStream {
         job_spec = scratch.take<PrefillJobSpec>(1);
         if (!shared_down || !shared_scale || !job_spec) return false;
         ring_begin = scratch.used;
-        for (int pool = 0; pool < 3; ++pool) {
-            const size_t stride = qw_slot_bytes(pool);
+        for (int pool = 0; pool < ring_count(); ++pool) {
+            const size_t stride = ring_stride(pool);
             auto* bank = scratch.take<uint8_t>(prefill_ring_slots * stride);
             if (!bank) return false;
             for (int slot = 0; slot < prefill_ring_slots; ++slot) ring[pool][slot].weights = bank + stride * slot;
@@ -219,7 +226,7 @@ int copy_slot(qw_ctx& ctx, RingSlot& slot, int layer, int expert) {
     return QW_OK;
 }
 
-int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, const int32_t* slots,
+int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size_t stride, const int32_t* slots,
             const int32_t* host_slots, int bank) {
     constexpr int gate_types[] = {GGML_TYPE_IQ4_XS, GGML_TYPE_Q4_K, GGML_TYPE_Q5_K};
     const int pool = layer_pool(layer);
@@ -237,7 +244,6 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, cons
     compact_bank<<<QW_EXPERTS, threads, 0, stream>>>(
         w.indexed.sorted_rows, w.indexed.offsets, w.bank_offsets, w.bank_rows);
     if (launch_status() != QW_OK) return QW_ECUDA;
-    const size_t stride = qw_slot_bytes(pool);
     const size_t gate_bytes = QW_GATE_BYTES[pool];
     const size_t gate_values = size_t(pairs) * expert_hidden;
     const size_t gate_corrections = 2 * gate_values;
@@ -275,19 +281,21 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, cons
 
 int project_ring(qw_ctx& ctx, QvMoeStream& w, int layer, int batch, const int* slots, int n) {
     const int pool = layer_pool(layer);
+    auto* ring = w.ring_for(pool);
     auto& table = w.host->ring_tables[batch];
     std::fill_n(table, QW_EXPERTS, -1);
     for (int i = 0; i < n; ++i) {
-        auto& slot = w.ring[pool][slots[i]];
+        auto& slot = ring[slots[i]];
         table[slot.expert] = slots[i];
         if (cudaStreamWaitEvent(ctx.compute, slot.arrived, 0) != cudaSuccess) return QW_ECUDA;
     }
     if (cudaMemcpyAsync(w.ring_slots, table, sizeof(table), cudaMemcpyHostToDevice, ctx.compute) !=
         cudaSuccess) return QW_ECUDA;
-    const int status = project(ctx, w, layer, w.ring[pool][0].weights, w.ring_slots, table, batch + 1);
+    const int status = project(ctx, w, layer, ring[0].weights, w.ring_stride(pool),
+                               w.ring_slots, table, batch + 1);
     if (status != QW_OK) return status;
     for (int i = 0; i < n; ++i) {
-        auto& slot = w.ring[pool][slots[i]];
+        auto& slot = ring[slots[i]];
         if (cudaEventRecord(slot.consumed, ctx.compute) != cudaSuccess) return QW_ECUDA;
         slot.in_use = true;
     }
@@ -296,11 +304,11 @@ int project_ring(qw_ctx& ctx, QvMoeStream& w, int layer, int batch, const int* s
 
 int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
     const int begin = layer % 2 * half_ring;
-    const int pool = layer_pool(layer);
+    auto* ring = w.ring_for(layer_pool(layer));
     std::array<bool, QW_EXPERTS> assigned{};
     int slots[bank_slots], n = 0, batch = 0;
     for (int i = begin; i < begin + bank_slots; ++i) {
-        const auto& slot = w.ring[pool][i];
+        const auto& slot = ring[i];
         if (slot.layer != layer || w.host->classes[slot.expert] != MoeStream) continue;
         slots[n++] = i;
         assigned[slot.expert] = true;
@@ -314,7 +322,7 @@ int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
     for (int expert = 0; expert < QW_EXPERTS; ++expert) {
         if (assigned[expert] || w.host->classes[expert] != MoeStream) continue;
         const int index = begin + (batch % 2) * bank_slots + n;
-        const int status = copy_slot(ctx, w.ring[pool][index], layer, expert);
+        const int status = copy_slot(ctx, ring[index], layer, expert);
         if (status != QW_OK) return status;
         slots[n++] = index;
         if (n == bank_slots) {
@@ -331,9 +339,10 @@ int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
 int qw_prefill_stream_prepare(qw_ctx& ctx) {
     auto stream = std::unique_ptr<QvMoeStream>(new (std::nothrow) QvMoeStream{});
     if (!stream) return QW_ENOMEM;
+    stream->shared_ring = qw_shared_prefill_ring(ctx.config);
     if (cudaHostAlloc(&stream->host, sizeof(HostRouting), cudaHostAllocDefault) != cudaSuccess) return QW_ENOMEM;
-    for (auto& pool : stream->ring) {
-        for (auto& slot : pool) {
+    for (int pool = 0; pool < stream->ring_count(); ++pool) {
+        for (auto& slot : stream->ring[pool]) {
             if (cudaEventCreateWithFlags(&slot.arrived, cudaEventDisableTiming) != cudaSuccess ||
                 cudaEventCreateWithFlags(&slot.consumed, cudaEventDisableTiming) != cudaSuccess) return QW_ECUDA;
         }
@@ -369,7 +378,7 @@ int qw_prefill_stream_layout(qw_ctx& ctx) {
         ctx.config.prefill_chunk = prefill_attention_rows;
     }
     const int rows = std::min({ctx.config.capacity, ctx.config.prefill_chunk, uint32_t(prefill_attention_rows)});
-    return stream_layout(ctx, rows, prefill_expert_lease_bytes);
+    return stream_layout(ctx, rows, qw_prefill_lease(ctx.config, rows));
 }
 
 void qw_warm_mode(qw_ctx* ctx, int mode) {
@@ -428,12 +437,12 @@ int qw_open_prefill_stream(qw_ctx& ctx, int rows, QvMoeStream** out) {
     if (!stream || !qw_prefill_uses_jobs(&ctx, rows) || !ctx.prefill_job) return QW_EINVAL;
     const bool joined = rows > prefill_attention_rows;
     const int ordinary_rows = joined ? prefill_joined_rows
-        : std::min(ctx.config.capacity, uint32_t(prefill_attention_rows));
+        : std::min({ctx.config.capacity, ctx.config.prefill_chunk, uint32_t(prefill_attention_rows)});
     constexpr int compact_rows = 1024;
     const bool compact = rows <= compact_rows && ordinary_rows > compact_rows &&
         (!ctx.adapt || ctx.baseline_resident_device) && !ctx.window_checkpoint;
     const int layout_rows = compact ? compact_rows : ordinary_rows;
-    const size_t bytes = joined ? prefill_joined_lease_bytes : prefill_expert_lease_bytes;
+    const size_t bytes = qw_prefill_lease(ctx.config, ordinary_rows);
     if (layout_rows != stream->capacity) {
         int status = stream_layout(ctx, layout_rows, bytes);
         if (status == QW_ENOMEM && compact) status = stream_layout(ctx, ordinary_rows, bytes);
@@ -454,8 +463,8 @@ int qw_open_prefill_stream(qw_ctx& ctx, int rows, QvMoeStream** out) {
     const int status = qw_lease_prefill_experts(ctx, stream->lease, write_bytes);
     if (status != QW_OK) return status;
     stream->n = rows;
-    for (auto& pool : stream->ring) {
-        for (auto& slot : pool) {
+    for (int pool = 0; pool < stream->ring_count(); ++pool) {
+        for (auto& slot : stream->ring[pool]) {
             slot.layer = -1;
             slot.expert = -1;
             slot.in_use = false;
@@ -491,12 +500,12 @@ int qw_prefill_stream_prefetch(qw_ctx& ctx, QvMoeStream& w, int layer) {
     // Other nonresident experts are scheduled from the actual routes.
     int slot = layer % 2 * half_ring;
     const int end = slot + bank_slots;
-    const int pool = layer_pool(layer);
+    auto* ring = w.ring_for(layer_pool(layer));
     const int32_t* resident = ctx.baseline_host_experts_device ? ctx.baseline_slots[layer] : ctx.staging[layer];
     for (int expert = 0; expert < QW_EXPERTS && slot < end; ++expert) {
         if (ctx.baseline_resident_device && !ctx.baseline_resident[layer][expert]) continue;
         if (resident[expert] < 0 || w.lease.table[layer][expert] >= 0) continue;
-        const int status = copy_slot(ctx, w.ring[pool][slot++], layer, expert);
+        const int status = copy_slot(ctx, ring[slot++], layer, expert);
         if (status != QW_OK) return status;
     }
     return QW_OK;
@@ -590,7 +599,8 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
     misses += w.n * route_count - known;
     if (known) {
         if (copied_reference && cudaStreamWaitEvent(stream, ctx.copied, 0) != cudaSuccess) return QW_ECUDA;
-        status = project(ctx, w, layer, ctx.pool[layer_pool(layer)], slots, w.lease.table[layer], 0);
+        const int pool = layer_pool(layer);
+        status = project(ctx, w, layer, ctx.pool[pool], qw_slot_bytes(pool), slots, w.lease.table[layer], 0);
         if (status != QW_OK) return status;
     }
     status = streamed(ctx, w, layer);
