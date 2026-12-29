@@ -1208,7 +1208,7 @@ impl<'a> Session<'a> {
             expert_limit,
             None,
             false,
-            false,
+            AutoVram::Disabled,
         )
     }
 
@@ -1224,7 +1224,7 @@ impl<'a> Session<'a> {
         expert_limit: Option<u64>,
         fitted_hc0: Option<bool>,
         fixed_geometry: bool,
-        expand: bool,
+        expand: AutoVram,
     ) -> io::Result<Self> {
         let warm_prefill_nt4 = warm_prefill_nt4(adapt)?;
         let placement = if adapt && fitted_hc0.is_none() {
@@ -1337,11 +1337,14 @@ impl<'a> Session<'a> {
         // Only the bundled fitted server reaches this path. Reuse the registered
         // source across retries, never a partially loaded context or slot map.
         let mut expanded = false;
-        if expand
-            && fitted_hc0 == Some(false)
+        if fitted_hc0 == Some(false)
             && override_value.is_none()
-            && let Some(ceiling) = expanded_ceiling(capacity, total_bytes)
+            && let Some(ceiling) = expanded_ceiling(capacity, total_bytes, expand)
         {
+            eprintln!(
+                "experimental Auto VRAM ({expand:?}): {} MiB total, {capacity} tokens. Set QWENSTEIN_ENGINE_AUTO_VRAM=0 to disable.",
+                total_bytes / MIB
+            );
             match attempt(plan, Geometry::Expanded { ceiling }, &mut expanded) {
                 Err(e) if expanded && e.kind() == io::ErrorKind::OutOfMemory => {
                     eprintln!(
@@ -1395,7 +1398,7 @@ impl<'a> Session<'a> {
             None,
             None,
             fixed_server_capacity(capacity),
-            false,
+            AutoVram::Disabled,
         )
     }
 
@@ -1405,7 +1408,7 @@ impl<'a> Session<'a> {
         weights: &'a MappedWeights<'_>,
         capacity: u32,
     ) -> io::Result<Self> {
-        Self::load_fitted_server_with_hc0(model, weights, capacity, true, false)
+        Self::load_fitted_server_with_hc0(model, weights, capacity, true, AutoVram::Disabled)
     }
 
     #[cfg(test)]
@@ -1414,14 +1417,14 @@ impl<'a> Session<'a> {
         weights: &'a MappedWeights<'_>,
         capacity: u32,
     ) -> io::Result<Self> {
-        Self::load_fitted_server_policy(model, weights, capacity, false)
+        Self::load_fitted_server_policy(model, weights, capacity, AutoVram::Disabled)
     }
 
     pub(crate) fn load_fitted_server_policy(
         model: Arc<Model>,
         weights: &'a MappedWeights<'_>,
         capacity: u32,
-        expand: bool,
+        expand: AutoVram,
     ) -> io::Result<Self> {
         Self::load_fitted_server_with_hc0(model, weights, capacity, false, expand)
     }
@@ -1447,7 +1450,7 @@ impl<'a> Session<'a> {
         weights: &'a MappedWeights<'_>,
         capacity: u32,
         hc0: bool,
-        expand: bool,
+        expand: AutoVram,
     ) -> io::Result<Self> {
         if !Self::fitted_capacity(capacity, hc0) {
             return Err(io::Error::new(

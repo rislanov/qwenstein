@@ -34,6 +34,7 @@ pub mod trace;
 #[path = "../dev/ubench.rs"]
 pub mod ubench;
 pub use cpu_pool::{configure_cpu_workers, worker_limit};
+pub(crate) use engine::AutoVram;
 #[cfg(test)]
 pub(crate) use engine::generation::TestCudaAllocation;
 pub use engine::{Budget, Session};
