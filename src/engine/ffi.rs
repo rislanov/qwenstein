@@ -54,6 +54,17 @@ unsafe extern "C" {
     ) -> i32;
     #[cfg(windows)]
     pub(super) fn qw_device_pci_bus_id(ctx: *const c_void, id: *mut c_char, cap: c_int) -> c_int;
+    #[cfg(all(test, windows))]
+    pub(super) fn qw_test_history_open(save: i32, ctx: *mut *mut c_void) -> c_int;
+    #[cfg(all(test, windows))]
+    pub(super) fn qw_test_history_verify(ctx: *mut c_void) -> c_int;
+    #[cfg(test)]
+    pub(super) fn qw_test_qsa_512k(
+        batch: i32,
+        scores: *mut f32,
+        rows: *mut i32,
+        attention: *mut f32,
+    ) -> c_int;
     pub(super) fn qw_device_memory(compact: *mut u32, total_bytes: *mut u64) -> c_int;
     pub(super) fn qw_info(ctx: *mut c_void, json: *mut c_char, cap: usize) -> c_int;
     pub(super) fn qw_open(config: *const Config, out: *mut *mut c_void) -> c_int;

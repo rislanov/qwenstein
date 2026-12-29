@@ -199,6 +199,7 @@ lib,runtime::engine::c4_tests::op_qsa_sequence,2,"original GGUF shards, fixture2
 lib,runtime::engine::c4_tests::op_qsa_spike,2,"original GGUF shards, fixture2100 and exclusive RTX Ada device",pass,ignored
 lib,runtime::engine::c4_tests::qsa_pool_batch_one_spike,2,"original GGUF shards, the fixture2100 trace and exclusive target GPU",pass,ignored
 lib,runtime::engine::c4_tests::qsa_prefill_vs_decode,2,"original GGUF shards, the frozen fixture, QWENSTEIN_ENGINE_QSA_BATCH=1 and exclusive Ada GPU",pass,ignored
+lib,runtime::engine::c4_tests::qsa_512k_groups,2,"an exclusive supported CUDA GPU, no model",pass,ignored
 lib,runtime::engine::c4_tests::topk_matches_heap,2,exclusive RTX Ada device,pass,ignored
 lib,runtime::engine::c5_tests::op_moe_indexed_slots_match_a2,2,the original GGUF and exclusive target GPU,pass,ignored
 lib,runtime::engine::c5_tests::op_moe_matches_trace,2,"original shards, fixture2100 trace and exclusive RTX Ada device",pass,ignored
@@ -247,6 +248,7 @@ lib,runtime::engine::generation::fixed_server_geometry_covers_the_qualified_rang
 lib,runtime::engine::generation::prefill_chunk_respects_admitted_rows,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache::prefix_cuts_require_a_full_segment,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache_disk::tests::cancelled_archive_write_leaves_only_the_lock,3,QWENSTEIN_ENGINE_CACHE_DIR inside the artifact directory,pass,ignored
+lib,runtime::engine::generation::prompt_cache_disk::offline::history_512k_round_trip,3,"8 GiB free temporary disk space and an exclusive GPU on Windows",pass,ignored
 lib,runtime::engine::generation::prompt_cache_ram::full_ram_fixed,3,"the pinned 128K tape, 64 GiB host and exclusive Ada GPU",pass,ignored
 lib,runtime::engine::generation::prompt_cache_ram::owner_hint_must_fit_remaining_ram,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache_ram::ram_policy_reserves_model_and_system_budget,0,local,pass,ordinary

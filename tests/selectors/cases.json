@@ -113,6 +113,10 @@
       "level": 2
     },
     {
+      "name": "runtime::engine::c4_tests::qsa_512k_groups",
+      "level": 2
+    },
+    {
       "name": "runtime::engine::c4_tests::topk_matches_heap",
       "level": 2
     },
@@ -294,6 +298,10 @@
     },
     {
       "name": "runtime::engine::generation::prompt_cache_disk::tests::cancelled_archive_write_leaves_only_the_lock",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::prompt_cache_disk::offline::history_512k_round_trip",
       "level": 3
     },
     {
