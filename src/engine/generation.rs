@@ -2628,3 +2628,6 @@ include!("tests/suffix.rs");
 
 #[cfg(test)]
 include!("tests/warm_prefill.rs");
+
+#[cfg(test)]
+include!("tests/tool_replay.rs");

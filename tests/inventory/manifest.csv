@@ -285,6 +285,7 @@ lib,runtime::engine::generation::prompt_cache_ram::full_ram_fixed,3,"the pinned 
 lib,runtime::engine::generation::prompt_cache_ram::owner_hint_must_fit_remaining_ram,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache_ram::ram_policy_reserves_model_and_system_budget,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache_ram::shared_points_outlast_ordinary_entries,0,local,pass,ordinary
+lib,runtime::engine::generation::tool_cache_replay,3,pinned GGUF and exclusive RTX Ada GPU for tool replay,pass,ignored
 lib,runtime::engine::generation::prefill_retry_first_chunk,3,"pinned GGUF, a fixed tape and exclusive RTX Ada GPU",pass,ignored
 lib,runtime::engine::generation::prefill_cold_tail_threshold,3,original GGUF and exclusive Ada GPU,pass,ignored
 lib,runtime::engine::generation::prefill_fixed_tool_chain,3,original GGUF and exclusive Ada GPU,pass,ignored

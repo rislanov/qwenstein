@@ -1,0 +1,513 @@
+[
+  {
+    "capacity": 4096,
+    "base": {
+      "model": "qwen4-local",
+      "messages": [
+        {
+          "role": "system",
+          "content": "0 Ignore this padding:"
+        },
+        {
+          "role": "user",
+          "content": "Use lookup with limit=3.0 offset=1. Write the decimal 3.0 exactly for limit. Put limit before offset. After all results reply only ORCHID."
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_0",
+              "type": "function",
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"limit\":3.0,\"offset\":1}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_0",
+          "content": "ORCHID"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup",
+            "description": "Look up records.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "limit",
+                "offset"
+              ]
+            }
+          }
+        }
+      ],
+      "temperature": 0,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "initial": 3294,
+    "saved": 3334,
+    "variants": {
+      "original": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "space": {
+        "args": [
+          "{\n  \"limit\": 3.0,\n  \"offset\": 1\n}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "reverse": {
+        "args": [
+          "{\"offset\": 1, \"limit\": 3.0}"
+        ],
+        "prompt": 3349,
+        "cached": 3294
+      },
+      "normalize": {
+        "args": [
+          "{\"limit\": 3, \"offset\": 1}"
+        ],
+        "prompt": 3347,
+        "cached": 3294
+      },
+      "both": {
+        "args": [
+          "{\"offset\": 1, \"limit\": 3}"
+        ],
+        "prompt": 3347,
+        "cached": 3294
+      },
+      "float": {
+        "args": [
+          "{\"limit\": 3.0, \"offset\": 1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "edit": {
+        "args": [
+          "{\"limit\": 7, \"offset\": 1}"
+        ],
+        "prompt": 3347,
+        "cached": 3294
+      },
+      "type": {
+        "args": [
+          "{\"limit\": \"3.0\", \"offset\": 1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "duplicate": {
+        "args": [
+          "{\"limit\":7,\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "other": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "stale": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      },
+      "interrupt": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 3349,
+        "cached": 3334
+      }
+    }
+  },
+  {
+    "capacity": 4096,
+    "base": {
+      "model": "qwen4-local",
+      "messages": [
+        {
+          "role": "system",
+          "content": "2 Ignore this padding:"
+        },
+        {
+          "role": "user",
+          "content": "Issue both independent lookup calls in parallel in this single assistant message. Output exactly two consecutive tool_call blocks. Do NOT wait between calls. First lookup limit=3.0 offset=1. Second lookup limit=4.0 offset=1. Put limit before offset. After all results reply only ORCHID."
+        },
+        {
+          "role": "assistant",
+          "content": "I'll make both lookup calls now in parallel.",
+          "tool_calls": [
+            {
+              "id": "call_0",
+              "type": "function",
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"limit\":3.0,\"offset\":1}"
+              }
+            },
+            {
+              "id": "call_1",
+              "type": "function",
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"limit\":4.0,\"offset\":1}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_0",
+          "content": "ORCHID"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_1",
+          "content": "ORCHID"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup",
+            "description": "Look up records.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "limit",
+                "offset"
+              ]
+            }
+          }
+        }
+      ],
+      "temperature": 0,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "initial": 3320,
+    "saved": 3409,
+    "variants": {
+      "original": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\":4.0,\"offset\":1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "space": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\n  \"limit\": 4.0,\n  \"offset\": 1\n}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "reverse": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"offset\": 1, \"limit\": 4.0}"
+        ],
+        "prompt": 3433,
+        "cached": 3320
+      },
+      "normalize": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\": 4, \"offset\": 1}"
+        ],
+        "prompt": 3431,
+        "cached": 3320
+      },
+      "both": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"offset\": 1, \"limit\": 4}"
+        ],
+        "prompt": 3431,
+        "cached": 3320
+      },
+      "float": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\": 4.0, \"offset\": 1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "edit": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\": 7, \"offset\": 1}"
+        ],
+        "prompt": 3431,
+        "cached": 3320
+      },
+      "type": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\": \"4.0\", \"offset\": 1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "duplicate": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\":7,\"limit\":4.0,\"offset\":1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "other": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\":4.0,\"offset\":1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "stale": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\":4.0,\"offset\":1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "interrupt": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}",
+          "{\"limit\":4.0,\"offset\":1}"
+        ],
+        "prompt": 3433,
+        "cached": 3409
+      },
+      "swap": {
+        "args": [
+          "{\"limit\":4.0,\"offset\":1}",
+          "{\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 3433,
+        "cached": 3320
+      }
+    }
+  },
+  {
+    "capacity": 131072,
+    "base": {
+      "model": "qwen4-local",
+      "messages": [
+        {
+          "role": "system",
+          "content": "0 Ignore this padding:"
+        },
+        {
+          "role": "user",
+          "content": "Use lookup with limit=3.0 offset=1. Write the decimal 3.0 exactly for limit. Put limit before offset. After all results reply only ORCHID."
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"limit\":3.0,\"offset\":1}"
+              },
+              "id": "call_0",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_0",
+          "content": "ORCHID"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup",
+            "description": "Look up records.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "limit",
+                "offset"
+              ]
+            }
+          }
+        }
+      ],
+      "temperature": 0,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "initial": 130270,
+    "saved": 130310,
+    "variants": {
+      "original": {
+        "args": [
+          "{\"limit\":3.0,\"offset\":1}"
+        ],
+        "prompt": 130325,
+        "cached": 130310
+      },
+      "normalize": {
+        "args": [
+          "{\"limit\": 3, \"offset\": 1}"
+        ],
+        "prompt": 130323,
+        "cached": 130270
+      },
+      "reverse": {
+        "args": [
+          "{\"offset\": 1, \"limit\": 3.0}"
+        ],
+        "prompt": 130325,
+        "cached": 130270
+      }
+    }
+  },
+  {
+    "capacity": 262144,
+    "base": {
+      "model": "qwen4-local",
+      "messages": [
+        {
+          "role": "system",
+          "content": "0 Ignore this padding:"
+        },
+        {
+          "role": "user",
+          "content": "Use lookup with limit=3.0 offset=1. Write the decimal 3.0 exactly for limit. Put limit before offset. After all results reply only ORCHID."
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "function": {
+                "name": "lookup",
+                "arguments": "{\"limit\":3,\"offset\":1}"
+              },
+              "id": "call_0",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_0",
+          "content": "ORCHID"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup",
+            "description": "Look up records.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "limit",
+                "offset"
+              ]
+            }
+          }
+        }
+      ],
+      "temperature": 0,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "initial": 261342,
+    "saved": 261380,
+    "variants": {
+      "original": {
+        "args": [
+          "{\"limit\":3,\"offset\":1}"
+        ],
+        "prompt": 261395,
+        "cached": 261380
+      },
+      "normalize": {
+        "args": [
+          "{\"limit\": 3, \"offset\": 1}"
+        ],
+        "prompt": 261395,
+        "cached": 261380
+      },
+      "reverse": {
+        "args": [
+          "{\"offset\": 1, \"limit\": 3}"
+        ],
+        "prompt": 261395,
+        "cached": 261342
+      }
+    }
+  }
+]
