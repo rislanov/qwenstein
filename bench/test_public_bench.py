@@ -52,6 +52,12 @@ class PublicBench(unittest.TestCase):
 
         from aa import noise
         path = result / "1a" / "attempts.jsonl"
+        other = result / "1b" / "attempts.jsonl"
+        previous = other.read_bytes()
+        other.write_bytes(path.read_bytes())
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            noise.analyze(result)
+        other.write_bytes(previous)
         rows = list(map(json.loads, path.read_bytes().splitlines()))
         for peak in (0, -1, float("inf")):
             rows[2]["vram_mib"] = peak
@@ -188,6 +194,47 @@ class PublicBench(unittest.TestCase):
         rows = list(map(json.loads, (self.out / "recovered/public/attempts.jsonl").read_bytes().splitlines()))
         self.assertEqual(rows[1]["status"], "prefill_recovered")
         self.assertEqual(rows[1]["prefill_retries"], 1)
+
+    def test_terminal_timeout_and_cancel_recovery(self):
+        from unittest.mock import patch
+        import sys
+        server = self.out / "terminal.py"
+        server.write_text(STUB.replace('        def send(**kwargs):', """        if not cancel and 'retry' not in os.getcwd():
+            print('CPU timeout {"class":"finished_late","private":"secret"}')
+            print('prefill retry {}')
+            print('CPU timeout {"class":"finished_late"}')
+            print('qwenstein request timing', json.dumps(dict(request_id=request, completed=False)), flush=True)
+            self.send_error(500)
+            return
+        if cancel:
+            print('prefill retry {}', flush=True)
+        def send(**kwargs):"""), encoding='utf-8')
+        cfg = dict(argv=[sys.executable, "-I", "-B", str(server), "{port}"])
+        with patch.object(bench, 'sample', return_value=None):
+            self.assertFalse(bench.collect(cfg, self.plan, self.out / 'terminal'))
+        data = (self.out / 'terminal/public/attempts.jsonl').read_bytes()
+        self.assertNotIn(b'secret', data)
+        cold, warm, _, _, retry = map(json.loads, data.splitlines())
+        self.assertEqual(cold['status'], 'cpu_timeout')
+        self.assertEqual((cold['prefill_retries'], cold['cpu_timeouts']), (1, 2))
+        self.assertEqual(warm['status'], 'skipped')
+        self.plan['retry_accounting'] = 'per-request'
+        for r in self.rows:
+            r.update(manifest_sha256=bench.digest(self.plan), prefill_retries=0)
+        self.assertIn("retry — invalid", self.report(self.rows))
+        self.rows[-1]["interrupted_prefill_retries"] = 0
+        del self.rows[2]["prefill_retries"]
+        self.assertIn("cold — invalid", self.report(self.rows))
+        self.assertEqual(retry['status'], 'prefill_recovered')
+        self.assertEqual((retry['interrupted_prefill_retries'], retry['prefill_retries']), (1, 0))
+
+    def test_peak_evidence(self):
+        import csv
+        for count, peak in [(0, 100), (True, 100), (1, 0), (1, -1)]:
+            self.rows[2].update(samples=count, vram_mib=peak)
+            self.report(self.rows)
+            with (self.out / 'attempts.csv').open(encoding='utf8') as f:
+                self.assertEqual(list(csv.DictReader(f))[2]['vram_mib'], '')
 
     def test_teardown_after_failed_cold(self):
         from contextlib import contextmanager

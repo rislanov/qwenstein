@@ -31,8 +31,8 @@ METRICS = ("prefill_tps", "decode_tps", "first_token_s", "visible_s", "s_per_tok
 PEAKS = ("ram_mib", "vram_mib")
 FIELDS = ("capacity", "repeat", "case", "status", *COUNTS, *METRICS, *PEAKS,
           "samples", "cache_source", "placement", "cache_ram_active", "cache_ram_bytes",
-          "prefill_retries", "output_sha256")
-FAILURES = {"failed", "timeout", "invalid", "skipped", "cancel_unconfirmed", "interrupted", "teardown_failed", "prefill_recovered"}
+          "prefill_retries", "interrupted_prefill_retries", "cpu_timeouts", "output_sha256")
+FAILURES = {"failed", "timeout", "invalid", "skipped", "cancel_unconfirmed", "interrupted", "teardown_failed", "prefill_recovered", "cpu_timeout"}
 
 
 def encode(data):
@@ -110,7 +110,8 @@ def measure(case, wire, timing):
 
 def valid(row):
     slots = row.get("slots_per_pool")
-    if (type(row.get("prefill_retries", 0)) is not int or row.get("prefill_retries", 0) != 0
+    if (any(type(row.get(k, 0)) is not int or row.get(k, 0) != 0
+            for k in ("prefill_retries", "interrupted_prefill_retries", "cpu_timeouts"))
             or type(row.get("fitted")) is not bool or not isinstance(slots, list) or len(slots) != 3
             or any(type(n) is not int or n < 0 for n in slots)
             or row.get("placement") != digest([row["fitted"], slots])
@@ -179,16 +180,25 @@ def report(directory):
         if item is not None:
             status = item.get("status")
             row["status"] = status if status in FAILURES or status == "pass" and valid(item) else "invalid"
+            if manifest.get("retry_accounting") and status == "pass":
+                if "prefill_retries" not in item or (row["case"] == "retry" and "interrupted_prefill_retries" not in item):
+                    row["status"] = "invalid"
             if status == "pass" and row["case"] == "warm" and rows[-1]["status"] != "pass":
                 row["status"] = "invalid"
             if item.get("cache_source") in ("cold", "active", "shared", "ram", "ram-active"):
                 row["cache_source"] = item["cache_source"]
             if row["status"] == "pass":
                 row.update(cache_ram_active=item["cache_ram_active"], cache_ram_bytes=item["cache_ram_bytes"])
-            for key in (*COUNTS, *METRICS, *PEAKS, "samples", "prefill_retries"):
+            for key in (*COUNTS, *METRICS, "prefill_retries", "interrupted_prefill_retries", "cpu_timeouts"):
                 value = item.get(key)
                 if type(value) in (int, float) and 0 <= value < math.inf:
                     row[key] = value
+            if type(item.get("samples")) is int and item["samples"] > 0:
+                row["samples"] = item["samples"]
+                for key in PEAKS:
+                    value = item.get(key)
+                    if type(value) in (int, float) and 0 < value < math.inf:
+                        row[key] = value
             for key in ("output_sha256", "placement"):
                 if re.fullmatch("[a-f0-9]{64}", str(item.get(key))):
                     row[key] = item[key]
@@ -327,16 +337,34 @@ def cancel(port, body, deadline):
         connection.close()
 
 
+def failed_window(path, offset, row):
+    """Each server is serial. A failed HTTP response may carry no request ID."""
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        lines = [line for line in stream if line.endswith(b"\n")]
+    retries = sum(line.startswith(b"prefill retry {") for line in lines)
+    timeouts = sum(line.startswith(b"CPU timeout {") for line in lines)
+    if retries or any(line.startswith(b"qwenstein request timing ") for line in lines):
+        row["prefill_retries"] = retries
+    if timeouts:
+        row["cpu_timeouts"] = timeouts
+        if row["status"] == "failed":
+            row["status"] = "cpu_timeout"
+
+
 def attempt(port, launch, row, body, timeout):
     deadline = time.monotonic() + timeout
     if row["case"] == "retry":
         request = cancel(port, body, deadline)
         interrupted = log_entry(launch, b"request timing", request, deadline)
+        row["interrupted_prefill_retries"] = interrupted["prefill_retries"]
         if interrupted["completed"] is not False or interrupted["generated_ids"] < 1:
             row["status"] = "cancel_unconfirmed"
             return
         row["interrupted_after"] = interrupted["generated_ids"]
         deadline = time.monotonic() + timeout
+    log = launch / "server.log"
+    offset = log.stat().st_size
     folder = launch / row["case"]
     folder.mkdir()
     stop = threading.Event()
@@ -351,12 +379,13 @@ def attempt(port, launch, row, body, timeout):
         row.update(peaks)
     if result["status"] != "PASS":
         row["status"] = "timeout" if result["reason"] == "deadline exceeded" else "failed"
+        failed_window(log, offset, row)
         return
     wire, = result["turns"]
     timing = log_entry(launch, b"request timing", wire["request_id"], deadline)
     row.update(measure(row["case"], wire, timing))
     row["prefill_retries"] = timing["prefill_retries"]
-    if row["prefill_retries"]:
+    if row["prefill_retries"] or row.get("interrupted_prefill_retries"):
         row["status"] = "prefill_recovered"
     else:
         row["status"] = "pass" if valid(row) else "invalid"
@@ -456,6 +485,7 @@ def run(args):
     if args.directory.exists() or args.directory.resolve().is_relative_to(quick.ROOT):
         raise ValueError("choose a fresh directory outside the checkout")
     manifest = plan(CAPACITIES if args.full else [4096], args.repeats, args.timeout)
+    manifest["retry_accounting"] = "per-request"
     manifest["failed_checks"] = sorted(set(args.failed_check))
     exe = args.exe.resolve(strict=True)
     paths, entries = quick.model_files(args.model_dir)

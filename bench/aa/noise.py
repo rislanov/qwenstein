@@ -12,10 +12,12 @@ import public_bench
 def analyze(root):
     data = {}
     base = None
+    seen = set()
     for name in ("1a", "1b", "2b", "2a", "3a", "3b"):
         folder = root / name
         manifest = json.loads((folder / "manifest.json").read_bytes())
-        if manifest["synthetic"] or manifest["repeats"] != 1 or (base and manifest != base):
+        if (manifest["synthetic"] or manifest.get("failed_checks")
+                or manifest["repeats"] != 1 or (base and manifest != base)):
             raise ValueError("incompatible manifests")
         base = manifest
         complete = public_bench.report(folder)
@@ -24,11 +26,18 @@ def analyze(root):
             validated = list(csv.DictReader(f))
         if len(rows) != len(validated) or len(rows) != 15:
             raise ValueError("incomplete series")
+        identity = public_bench.digest(validated)
+        if identity in seen:
+            raise ValueError("duplicate half")
+        seen.add(identity)
         if complete != all(r["status"] == "pass" for r in rows):
             raise ValueError("unexpected report result")
         for row, report in zip(rows, validated, strict=True):
             if any(str(row[k]) != report[k] for k in ("capacity","repeat","case","status")):
                 raise ValueError("regenerate all six reports first")
+            for key in public_bench.PEAKS:
+                if not report[key]:
+                    row.pop(key, None)
             data[name,row["capacity"],row["case"],row["repeat"]] = row
     fields = ("prompt","cached","output","steps","cache_source","placement","cache_ram_active","cache_ram_bytes","output_sha256")
     metrics = ("prefill_tps","decode_tps","first_token_s","visible_s","s_per_token","wall_s","ram_mib","vram_mib")

@@ -1,5 +1,7 @@
 target,name,level,fixtures,expected,selection
 tests/regression/test_r3.py,test_r3.ClientContracts.test_replay_sse_measures_complete_multi_call,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_peak_evidence,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_terminal_timeout_and_cancel_recovery,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_teardown_after_failed_cold,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_output_and_reuse,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_evidence_validation,0,local,pass,ordinary
