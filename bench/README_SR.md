@@ -36,6 +36,18 @@ CSV beleži izvor keša. Topli zahtev zahteva uspešan hladni zahtev. Izveštaj 
 
 Delite samo pregledani direktorijum `public`. Susedni dnevnici i HTTP zapisi ostaju lokalni. `manifest.json` čuva ulaze i podešavanja, `attempts.jsonl` ishode pokušaja, a `report` ponovo pravi `attempts.csv` i `summary.md`. Izlazni kod različit od nule označava greške, uključujući nepotpuna merenja. Pre poređenja proverite raspored u svim redovima. Šum A/A izmerite zasebno na hardveru. Za kvalifikaciju su potrebne [uparene provere](../tests/performance/README_SR.md) i [KLD](../tests/quality/kld/README_SR.md).
 
+### Primer serije A/A
+
+Obnovite izveštaje iz [šest javnih skupova podataka](aa/noise.csv) bez GPU-a. Komanda u novom direktorijumu pravi CSV i Markdown za svaku polovinu para i zbirnu tabelu `noise.csv`.
+
+~~~sh
+python -I -B bench/aa/noise.py ../aaReport
+~~~
+
+Obe strane koristile su RTX 4070 Ti i reviziju `a0793acd98330a432a5a83ff176a80248545a890`. Kasnije ispravke utiču samo na izveštavanje van mreže. Redosled tri para bio je AB, BA, AB uz `--full --repeats 1` i podrazumevani rok za svaku polovinu. Izuzeti su ponavljanje 0 i dijagnostika prekida. Potrebni su uspešno zagrevanje, isti raspored, izvor keša, brojevi tokena i heševi odgovora. Nije bilo zamena. Šum je najveća vrednost max(B/A, A/B) − 1 za tri potpuna para. Ova opisna serija ne zamenjuje zasebne uparene regresione provere.
+
+Od 90 zapisa uspešno je 88. Pri 256K u 3a CPU je dva puta prekoračio rok za prefill, uključujući interni ponovni pokušaj. Hladni zahtev nije uspeo pa je topli preskočen. Uspešna merenja iz 3b su sačuvana. Medijane i rasponi za 256K obuhvataju samo dva potpuna para (n = 4), bez procene šuma. Svih 18 ponovnih pokušaja posle prekida je uspelo. To ne potvrđuje stabilnost dugih sesija.
+
 ## Ranija merenja
 
 Merenja razvojnih verzija pre 0.1.0 obavljena su na Windowsu uz RTX 4070 Ti 12 GB, Core i5-14600KF i 64 GB DDR5. Tabele prikazuju zbirne rezultate. Tačne verzije programa i izvorni zapisi sesija nisu uključeni u ovaj paket izvornog koda.

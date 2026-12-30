@@ -9,6 +9,7 @@ bench/test_public_bench.py,test_public_bench.PublicBench.test_collect,0,local,pa
 bench/test_public_bench.py,test_public_bench.PublicBench.test_fixtures,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_invalid_evidence,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_report,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_sample_noise,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_startup_failure,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_bad_download_never_published,0,local,pass,ordinary
 bench/test_quick.py,test_quick.QuickTests.test_bad_existing_shard_stops_before_fetch,0,local,pass,ordinary

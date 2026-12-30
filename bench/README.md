@@ -36,6 +36,18 @@ The CSV records the cache source. A warm turn requires a passing cold turn. The 
 
 Only share the reviewed `public` folder. Keep sibling logs and HTTP captures private. `manifest.json` pins inputs and settings, `attempts.jsonl` records outcomes, and `report` regenerates `attempts.csv` and `summary.md`. A nonzero exit flags exceptions including incomplete runs. Inspect all rows before comparing placements. Collect A/A noise on hardware separately. [Paired checks](../tests/performance/README.md) and [KLD](../tests/quality/kld/README.md) remain required for qualification.
 
+### Reference A/A sample
+
+Rebuild the [six public bundles](aa/noise.csv) offline in a fresh output directory. The command writes one CSV and Markdown report per half and a combined `noise.csv`.
+
+~~~sh
+python -I -B bench/aa/noise.py ../aaReport
+~~~
+
+The RTX 4070 Ti ran commit `a0793acd98330a432a5a83ff176a80248545a890` on both sides. Later changes affect offline reporting only. Three pairs ran in order AB, BA, AB using `--full --repeats 1` per half and the default timeout. Exclude repeat zero and the separate retry diagnostic. Require successful warmups, matching placement, cache source, token counts and output hashes. No replacement runs. Noise is the maximum of max(B/A, A/B) − 1 across three complete pairs. This descriptive series does not qualify the separate paired regression workloads.
+
+Of 90 records, 88 passed. At 256K in 3a the CPU exceeded its prefill deadline twice, including the internal retry. The cold request failed and its warm continuation was skipped. The report retains the successful 3b observations but computes only descriptive ranges and medians over the two complete pairs (n = 4), without a noise verdict. All 18 cancellation retries passed. These diagnostics do not establish long-session stability.
+
 ## Historical measurements
 
 These pre-release measurements used Windows, an RTX 4070 Ti 12 GB, a Core i5-14600KF and 64 GB DDR5. They predate 0.1.0. The tables preserve aggregate results. Exact build versions and raw session logs are unavailable in this source distribution.

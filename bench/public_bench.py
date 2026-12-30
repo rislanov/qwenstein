@@ -193,7 +193,8 @@ def report(directory):
         raise ValueError("unregistered attempt")
 
     for capacity in manifest["capacities"]:
-        group = [r for r in rows if r["capacity"] == capacity and r["status"] == "pass"]
+        group = [r for r in rows if r["capacity"] == capacity and r["case"] != "retry"
+                 and r["status"] == "pass"]
         if len({r["placement"] for r in group}) > 1:
             for row in group:
                 row["status"] = "mixed_placement"
@@ -202,7 +203,8 @@ def report(directory):
             cohort = [r for r in group if r["case"] == case and r["status"] == "pass"]
             if len({(r["prompt"], r["cached"], r["cache_source"], r["output"], r["output_sha256"])
                     for r in cohort}) > 1:
-                for row in cohort:
+                # Warm measurements depend on the matching cold workload.
+                for row in group if case == "cold" else cohort:
                     row["status"] = "mixed_workload"
 
     with (directory / "attempts.csv").open("w", encoding="utf-8", newline="") as stream:

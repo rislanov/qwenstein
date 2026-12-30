@@ -41,6 +41,15 @@ class PublicBench(unittest.TestCase):
             self.assertEqual(pair["warm"]["messages"][-1]["role"], "tool")
             self.assertEqual(pair["cold"]["messages"], pair["warm"]["messages"][:2])
 
+    def test_sample_noise(self):
+        import subprocess
+        import sys
+        folder = Path(bench.__file__).parent / "aa"
+        result = self.out / "analysis"
+        subprocess.run([sys.executable, "-I", "-B", folder / "noise.py", result], check=True)
+        self.assertEqual((folder / "noise.csv").read_bytes(), (result / "noise.csv").read_bytes())
+        self.assertIn("262144,cold,wall_s,4,", (result / "noise.csv").read_text(encoding="utf-8"))
+
     def test_report(self):
         self.plan["failed_checks"] = ["kld"]
         for r in self.rows:
@@ -86,6 +95,11 @@ class PublicBench(unittest.TestCase):
         for change in (dict(steps=1, decode_tps=1), dict(cache_source="disk"),
                        dict(slots_per_pool=[]), dict(cache_ram_active=None)):
             self.assertFalse(bench.valid(cold | change))
+        self.rows[-1].update(slots_per_pool=[3, 2, 1], placement=bench.digest([True, [3, 2, 1]]))
+        self.assertNotIn("mixed_placement", self.report(self.rows))
+        self.rows[2]["prompt"] -= 1
+        self.assertIn("warm — mixed_workload", self.report(self.rows))
+        self.rows[2]["prompt"] += 1
         del self.rows[-1]["interrupted_after"]
         self.assertIn("retry — invalid", self.report(self.rows))
         self.plan["synthetic"] = False
