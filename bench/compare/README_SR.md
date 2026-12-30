@@ -78,7 +78,7 @@ Gornji testovi bez mreže koriste probni klijent. Za pokretanje [scenarija](live
 
 Provere su predviđene za Windows x64 sa jednom karticom RTX 4070 Ti od 12 GB. Pokrećite sisteme jedan za drugim. Prema navedenim revizijama izvornog koda proverene su opcije pokretanja. Za svaki provereni kapacitet pogledajte [pojedinačna merenja](strata-sample.csv).
 
-Prevedite [RustingStrata](https://github.com/RustingStudio/RustingStrata/tree/6204c2edd0159ebd983fb3fbc692f23f9556945d) uz CUDA ili pripremite izvršnu datoteku, virtuelno Python okruženje za Windows, direktorijum tokenizatora Qwen4, trunk, pack i profil eksperata prema uputstvu za GGUF u projektu [Strata](https://github.com/Niko1221/Strata/blob/464a7bde8c67caf98a65a971fa8bc9856720941c/docs/QWEN4_35B.md). Za pripremu datoteka Strata koristite oba originalna dela modela iz direktorijuma modela. Server Strata se pokreće sa `--engine strata --offline`, KV kešom INT8 i isključenim spekulativnim generisanjem. RustingStrata koristi `serve --gpu --kv q8 --mtp 0`. Zadržite samo podešavanja izabranog sistema. Za stvarno pokretanje potrebna je komanda za generisanje iz [#26](https://github.com/rislanov/qwenstein/issues/26). Zadajte apsolutne putanje izvan Git repozitorijuma i odgovarajući JSON za hladan i topao zahtev. Za drugu dužinu promenite i kapacitet i datoteku.
+Prevedite [RustingStrata](https://github.com/RustingStudio/RustingStrata/tree/6204c2edd0159ebd983fb3fbc692f23f9556945d) uz CUDA ili pripremite izvršnu datoteku, virtuelno Python okruženje za Windows, direktorijum tokenizatora Qwen4, trunk, pack i profil eksperata prema uputstvu za GGUF u projektu [Strata](https://github.com/Niko1221/Strata/blob/464a7bde8c67caf98a65a971fa8bc9856720941c/docs/QWEN4_35B.md). Za pripremu datoteka Strata koristite oba originalna dela modela iz direktorijuma modela. Server Strata se pokreće sa `--engine strata --offline`, KV kešom INT8 i isključenim MTP. RustingStrata koristi `serve --gpu --kv q8 --mtp 0`. Zadržite samo podešavanja izabranog sistema. Za stvarno pokretanje potrebna je komanda za generisanje iz [#26](https://github.com/rislanov/qwenstein/issues/26). Zadajte apsolutne putanje izvan Git repozitorijuma i odgovarajući JSON za hladan i topao zahtev. Za drugu dužinu promenite i kapacitet i datoteku.
 
 ~~~powershell
 $root = (Resolve-Path ..\external).Path
@@ -130,3 +130,44 @@ $py = "$root\venv\Scripts\python.exe"
 & $py terminal/tools/qwen4_split_gguf.py --gguf $first --out "$root\trunk40.gguf"
 & $py terminal/tools/iq_pack.py --gguf "$root\trunk40.gguf" --out "$root\pack-trunk40" --compat-bf16
 ~~~
+
+## Poređenje u parovima na tri dubine
+
+Ponovite [analizu iz decembra 2026](strata-pairs/summary.md) samo iz javnih podataka. Postavite `$root` na postojeći direktorijum izvan Git repozitorijuma.
+
+~~~powershell
+python -I -B bench/compare/strata_report.py bench/compare/strata-pairs "$root/offline-report"
+~~~
+
+Za nova merenja koristite oba šablona 4096 iznad, iste revizije i apsolutnu putanju `$Build` do rezultata scripts/build-test.ps1. Referentna verzija Qwenstein je `09325df`. Pokrenite iz korena repozitorijuma i sačuvajte heš registracije odvojeno. Radni direktorijum je privatan. Pre objavljivanja proverite samo poddirektorijum public.
+
+~~~powershell
+$wire = "$root/wire"
+python -I -B bench/compare/strata_pairs.py wire $wire
+$env:QWEN_SHARD1,$env:QWEN_SHARD2 = (Get-ChildItem "$root/model/*.gguf" | Sort-Object Name).FullName
+# Use separate clean source trees for the two offline probes.
+$rust = "$root/RustingStrata"
+$q = "$root/q-source"
+git worktree add --detach $q HEAD
+New-Item -ItemType Directory -Force "$q/examples", "$rust/examples" | Out-Null
+Copy-Item bench/compare/qwenstein_ids.rs "$q/examples/"
+Copy-Item bench/compare/rusting_ids.rs "$rust/examples/"
+cargo run --locked --release --manifest-path "$q/Cargo.toml" --example qwenstein_ids -- $wire
+cargo run --locked --release --manifest-path "$rust/Cargo.toml" --example rusting_ids -- $wire
+# Use the compiled kernel cache from the pinned RustingStrata probe above.
+$cubin = (Get-Item "$root/rust-run-1/server-home/rusting_strata/*.cubin").FullName
+@{build=$Build; model_dir="$root/model"; wire=$wire; cubin=$cubin
+  rustingstrata="$root/rust.pin"; strata="$root/strata.pin"} |
+    ConvertTo-Json | Set-Content -Encoding utf8 "$root/config.json"
+$runner = "bench/compare/strata_pairs.py"
+$hash = python -I -B $runner register "$root/series" --config "$root/config.json"
+$hash
+python -I -B $runner run "$root/series" --config "$root/config.json" --sha256 $hash
+python -I -B bench/compare/strata_report.py "$root/series/public" "$root/new-report"
+~~~
+
+[Manifest](strata-pairs/manifest.json) utvrđuje redosled i heševe pre merenja. Tri pogona rade uzastopno na jednom GPU uređaju. Na svakoj dubini svaki pogon ima zasebno zagrevanje izvan obračuna i tri A/A para, zatim po šest naizmeničnih AB/BA parova za svako poređenje. Svako pokretanje ima nov proces i matični direktorijum. Hladan odgovor od 64 tokena prati nastavak posle alata sa ograničenjem 16. Temperatura je nula, razmišljanje isključeno. SSE klijent je zajednički. Izvorni prikazi proveravaju sve ulazne ID kao u32 little-endian. Strata koristi /tokenize na aktivnom serveru. Identitet GPU ostaje lokalno. Proveravaju se spremnost, učitani moduli pri pokretanju, procesi i oslobađanje GPU. Pokretanje se meri odvojeno. RAM i VRAM se mere za ceo računar na 500 ms pa kratki maksimumi mogu izostati.
+
+[Tabela](strata-pairs/pairs.csv) daje B/A za vreme do DONE, do prvog vidljivog teksta i procenu brzine toka (broj izlaznih tokena umanjen za jedan kroz vreme od prvog do poslednjeg dela teksta). Glavna mera je ukupno vreme hladnog zahteva. Interni brojači imaju različite granice i ne ulaze u odnose. Nedostajući podaci nisu dostupni. Greška ili promena rasporeda unutar konfiguracije isključuje odnos. Nema zamena. Za šest nezavisnih neprekidnih opažanja interval od minimuma do maksimuma pokriva medijanu sa verovatnoćom 96,875%. Uzastopna merenja mogu zavisiti jedna od drugih pa je interval opisan. Mora biti izvan najšireg simetričnog A/A opsega oba pogona uz isti smer za oba redosleda. Inače je rezultat neodređen.
+
+Qwenstein automatski bira CPU radnike i veličinu grupa. RustingStrata koristi 14 niti i 3469/2669/1848 GPU stručnjaka. Oba koriste Q8_0 u grupama od 32. RustingStrata je imao kraće hladno vreme na 128K i 256K. Rezultati za 4K i sve brzine toka su neodređeni. Pri nastavku RustingStrata računa jedan keširani ID više i jedan izlazni token manje. Strata na GPU 0 koristi automatski raspored, nepoznat broj mesta i KV INT8 grupe od 64 vrednosti. Pakovanje zaokružuje težine, a `--spec 2` daje predložene tokene čak i bez MTP. Zato izostaju odnosi za nastavke RustingStrata i sva poređenja brzine sa Strata. Svih 270 odgovora je tačno. Odvojeno se proveravaju [stabilnost ponavljanja](https://github.com/rislanov/qwenstein/issues/12), [kvalitet stvarnih zadataka](https://github.com/rislanov/qwenstein/issues/13) i [profilisanje](https://github.com/rislanov/qwenstein/issues/19).

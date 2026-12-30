@@ -78,7 +78,7 @@ The offline tests above use a fixture client. To run [the task harness](live.py)
 
 These are unscored checks for Windows x64 with one RTX 4070 Ti 12 GB. Run each engine separately. The revisions below identify the source used to check launch options. See the [single-run observations](strata-sample.csv) for each tested capacity.
 
-Build [RustingStrata](https://github.com/RustingStudio/RustingStrata/tree/6204c2edd0159ebd983fb3fbc692f23f9556945d) with CUDA or follow the [Strata](https://github.com/Niko1221/Strata/blob/464a7bde8c67caf98a65a971fa8bc9856720941c/docs/QWEN4_35B.md) GGUF guide for the native executable, Windows Python virtual environment, Qwen4 tokenizer directory, trunk, pack and expert profile. Use the original two pinned shards in the model directory to prepare Strata’s artifacts. Its server starts with `--engine strata --offline`, INT8 KV and drafting disabled. RustingStrata uses `serve --gpu --kv q8 --mtp 0`. Keep the selected engine’s settings only. The fixture command in [#26](https://github.com/rislanov/qwenstein/issues/26) is required for real runs. Use absolute paths outside Git and the matching cold/warm JSON. Change both capacity and fixture for another depth.
+Build [RustingStrata](https://github.com/RustingStudio/RustingStrata/tree/6204c2edd0159ebd983fb3fbc692f23f9556945d) with CUDA or follow the [Strata](https://github.com/Niko1221/Strata/blob/464a7bde8c67caf98a65a971fa8bc9856720941c/docs/QWEN4_35B.md) GGUF guide for the native executable, Windows Python virtual environment, Qwen4 tokenizer directory, trunk, pack and expert profile. Use the original two pinned shards in the model directory to prepare Strata’s artifacts. Its server starts with `--engine strata --offline`, INT8 KV and MTP disabled. RustingStrata uses `serve --gpu --kv q8 --mtp 0`. Keep the selected engine’s settings only. The fixture command in [#26](https://github.com/rislanov/qwenstein/issues/26) is required for real runs. Use absolute paths outside Git and the matching cold/warm JSON. Change both capacity and fixture for another depth.
 
 ~~~powershell
 $root = (Resolve-Path ..\external).Path
@@ -130,3 +130,44 @@ $py = "$root\venv\Scripts\python.exe"
 & $py terminal/tools/qwen4_split_gguf.py --gguf $first --out "$root\trunk40.gguf"
 & $py terminal/tools/iq_pack.py --gguf "$root\trunk40.gguf" --out "$root\pack-trunk40" --compat-bf16
 ~~~
+
+## Three-depth crossover
+
+Regenerate the [December 2026 measurements](strata-pairs/summary.md) from the public bundle alone. Set `$root` to an existing output parent outside Git.
+
+~~~powershell
+python -I -B bench/compare/strata_report.py bench/compare/strata-pairs "$root/offline-report"
+~~~
+
+For new data use the two 4096 pins above as launch templates, the same revisions and an absolute `$Build` directory from scripts/build-test.ps1. The reference Qwenstein build was `09325df`. Run from the repository root. Preserve the registration hash separately. Never publish the working directory. Only review the public subdirectory for sharing.
+
+~~~powershell
+$wire = "$root/wire"
+python -I -B bench/compare/strata_pairs.py wire $wire
+$env:QWEN_SHARD1,$env:QWEN_SHARD2 = (Get-ChildItem "$root/model/*.gguf" | Sort-Object Name).FullName
+# Use separate clean source trees for the two offline probes.
+$rust = "$root/RustingStrata"
+$q = "$root/q-source"
+git worktree add --detach $q HEAD
+New-Item -ItemType Directory -Force "$q/examples", "$rust/examples" | Out-Null
+Copy-Item bench/compare/qwenstein_ids.rs "$q/examples/"
+Copy-Item bench/compare/rusting_ids.rs "$rust/examples/"
+cargo run --locked --release --manifest-path "$q/Cargo.toml" --example qwenstein_ids -- $wire
+cargo run --locked --release --manifest-path "$rust/Cargo.toml" --example rusting_ids -- $wire
+# Use the compiled kernel cache from the pinned RustingStrata probe above.
+$cubin = (Get-Item "$root/rust-run-1/server-home/rusting_strata/*.cubin").FullName
+@{build=$Build; model_dir="$root/model"; wire=$wire; cubin=$cubin
+  rustingstrata="$root/rust.pin"; strata="$root/strata.pin"} |
+    ConvertTo-Json | Set-Content -Encoding utf8 "$root/config.json"
+$runner = "bench/compare/strata_pairs.py"
+$hash = python -I -B $runner register "$root/series" --config "$root/config.json"
+$hash
+python -I -B $runner run "$root/series" --config "$root/config.json" --sha256 $hash
+python -I -B bench/compare/strata_report.py "$root/series/public" "$root/new-report"
+~~~
+
+The [manifest](strata-pairs/manifest.json) fixes the order and build hashes before any trials. Three engines run sequentially on one physical GPU. Each depth gets a separate excluded warmup per engine, three A/A pairs per engine and six alternating AB/BA pairs per comparison. Each launch has a fresh home and process, with a cold 64-token response then a warm tool result (limit 16). Temperature is zero, thinking off. The same SSE client sends both requests. Native renderer probes compare the full input IDs as little-endian u32. Strata checks /tokenize on the serving process. GPU identity stays local. The runner checks readiness, loaded modules, job PIDs and GPU release. Module hashes refer to the readiness snapshot. Startup is separate. RAM and VRAM cover the whole machine every 500 ms and can miss short peaks.
+
+The [pairs](strata-pairs/pairs.csv) use B/A for wall time through DONE, time to first visible content and estimated stream rate (output minus one over the first-to-last delta interval). Only cold wall time is primary. Engine counters have different boundaries and are never divided across engines. Absent counters are unavailable. An error or incompatible placement within one configuration suppresses its ratio. No replacements. For six independent continuous paired ratios the minimum and maximum give 96.875% distribution-free median coverage. Serial runs can be correlated. Treat the interval as descriptive. Require the entire interval outside the worst symmetric A/A band of both engines and agreement across orders. Otherwise the result is inconclusive.
+
+Qwenstein used automatic CPU workers and fitted pools. RustingStrata used 14 threads and 3469/2669/1848 GPU experts. Both use Q8_0 groups of 32. RustingStrata took less cold wall time at 128K and 256K. The 4K and all stream-rate results are inconclusive. Warm RustingStrata counted one more cached ID and one fewer output token. Strata ran on GPU 0 with automatic expert placement and unreported slot counts. Its INT8 KV groups contain 64 values. The pack rounds weights and the native window `--spec 2` reports draft tokens even with MTP off. These mismatches exclude warm RustingStrata and all Strata ratios. All 270 turns returned the expected output. Replay measures neither [retry stability](https://github.com/rislanov/qwenstein/issues/12) nor [live task quality](https://github.com/rislanov/qwenstein/issues/13). See [profiling](https://github.com/rislanov/qwenstein/issues/19).

@@ -74,6 +74,8 @@ bench/compare/test_strata.py,test_strata.AdapterTests.test_cold_warm_and_reset,0
 bench/compare/test_strata.py,test_strata.AdapterTests.test_failed_or_incomplete_attempts,0,local,pass,ordinary
 bench/compare/test_strata.py,test_strata.AdapterTests.test_pinning,0,local,pass,ordinary
 bench/compare/test_strata.py,test_strata.AdapterTests.test_placement,0,local,pass,ordinary
+bench/compare/test_strata.py,test_strata.CrossoverTests.test_registration_and_noise,0,local,pass,ordinary
+bench/compare/test_strata.py,test_strata.CrossoverTests.test_public_series,0,local,pass,ordinary
 bench/compare/test_tapes.py,test_tapes.TapesTest.test_frozen_chain,0,local,pass,ordinary
 bench/compare/test_tapes.py,test_tapes.TapesTest.test_rejects_too_little_source,0,local,pass,ordinary
 tests/regression/test_decode_live.py,test_decode_live.DecodeTimingTest.test_code_uses_only_checked_return_expression,0,local,pass,ordinary

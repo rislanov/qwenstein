@@ -78,7 +78,7 @@ python -B -m unittest discover -s bench/compare
 
 Проверки рассчитаны на Windows x64 с одной RTX 4070 Ti 12 ГБ. Запускайте движки по очереди. По указанным ревизиям исходников сверены параметры запуска. Для каждой проверенной ёмкости приведены [единичные наблюдения](strata-sample.csv).
 
-Соберите [RustingStrata](https://github.com/RustingStudio/RustingStrata/tree/6204c2edd0159ebd983fb3fbc692f23f9556945d) с CUDA или подготовьте исполняемый файл, виртуальное окружение Python для Windows, каталог токенизатора Qwen4, trunk, pack и профиль экспертов по инструкции [Strata](https://github.com/Niko1221/Strata/blob/464a7bde8c67caf98a65a971fa8bc9856720941c/docs/QWEN4_35B.md) для GGUF. Используйте оба исходных файла весов из каталога модели для подготовки файлов Strata. Сервер Strata запускается с `--engine strata --offline`, кешем KV INT8 и отключённой спекулятивной генерацией. Для RustingStrata используются `serve --gpu --kv q8 --mtp 0`. Оставьте настройки выбранного движка. Для реального запуска нужна команда генерации из [#26](https://github.com/rislanov/qwenstein/issues/26). Укажите абсолютные пути вне Git и соответствующий JSON для холодного и тёплого запросов. Для другого размера измените и ёмкость, и файл.
+Соберите [RustingStrata](https://github.com/RustingStudio/RustingStrata/tree/6204c2edd0159ebd983fb3fbc692f23f9556945d) с CUDA или подготовьте исполняемый файл, виртуальное окружение Python для Windows, каталог токенизатора Qwen4, trunk, pack и профиль экспертов по инструкции [Strata](https://github.com/Niko1221/Strata/blob/464a7bde8c67caf98a65a971fa8bc9856720941c/docs/QWEN4_35B.md) для GGUF. Используйте оба исходных файла весов из каталога модели для подготовки файлов Strata. Сервер Strata запускается с `--engine strata --offline`, кешем KV INT8 и отключённым MTP. Для RustingStrata используются `serve --gpu --kv q8 --mtp 0`. Оставьте настройки выбранного движка. Для реального запуска нужна команда генерации из [#26](https://github.com/rislanov/qwenstein/issues/26). Укажите абсолютные пути вне Git и соответствующий JSON для холодного и тёплого запросов. Для другого размера измените и ёмкость, и файл.
 
 ~~~powershell
 $root = (Resolve-Path ..\external).Path
@@ -130,3 +130,44 @@ $py = "$root\venv\Scripts\python.exe"
 & $py terminal/tools/qwen4_split_gguf.py --gguf $first --out "$root\trunk40.gguf"
 & $py terminal/tools/iq_pack.py --gguf "$root\trunk40.gguf" --out "$root\pack-trunk40" --compat-bf16
 ~~~
+
+## Парное сравнение на трёх глубинах
+
+Воспроизведите [измерения декабря 2026 года](strata-pairs/summary.md) из публичных данных. Укажите в `$root` существующий родительский каталог вне Git.
+
+~~~powershell
+python -I -B bench/compare/strata_report.py bench/compare/strata-pairs "$root/offline-report"
+~~~
+
+Для новой серии нужны оба шаблона 4096 выше, те же ревизии и абсолютный путь `$Build` к результату scripts/build-test.ps1. Референсная сборка Qwenstein — `09325df`. Запускайте из корня репозитория, сохраните хеш регистрации отдельно. Рабочий каталог приватный. Перед публикацией проверьте содержимое подкаталога public.
+
+~~~powershell
+$wire = "$root/wire"
+python -I -B bench/compare/strata_pairs.py wire $wire
+$env:QWEN_SHARD1,$env:QWEN_SHARD2 = (Get-ChildItem "$root/model/*.gguf" | Sort-Object Name).FullName
+# Use separate clean source trees for the two offline probes.
+$rust = "$root/RustingStrata"
+$q = "$root/q-source"
+git worktree add --detach $q HEAD
+New-Item -ItemType Directory -Force "$q/examples", "$rust/examples" | Out-Null
+Copy-Item bench/compare/qwenstein_ids.rs "$q/examples/"
+Copy-Item bench/compare/rusting_ids.rs "$rust/examples/"
+cargo run --locked --release --manifest-path "$q/Cargo.toml" --example qwenstein_ids -- $wire
+cargo run --locked --release --manifest-path "$rust/Cargo.toml" --example rusting_ids -- $wire
+# Use the compiled kernel cache from the pinned RustingStrata probe above.
+$cubin = (Get-Item "$root/rust-run-1/server-home/rusting_strata/*.cubin").FullName
+@{build=$Build; model_dir="$root/model"; wire=$wire; cubin=$cubin
+  rustingstrata="$root/rust.pin"; strata="$root/strata.pin"} |
+    ConvertTo-Json | Set-Content -Encoding utf8 "$root/config.json"
+$runner = "bench/compare/strata_pairs.py"
+$hash = python -I -B $runner register "$root/series" --config "$root/config.json"
+$hash
+python -I -B $runner run "$root/series" --config "$root/config.json" --sha256 $hash
+python -I -B bench/compare/strata_report.py "$root/series/public" "$root/new-report"
+~~~
+
+[Манифест](strata-pairs/manifest.json) фиксирует порядок и хеши сборок до испытаний. Три движка работают по очереди на одной GPU. На каждой глубине у каждого движка отдельный исключённый прогрев и три пары A/A, затем по шесть чередующихся пар AB/BA для каждого сравнения. Каждый запуск получает новый процесс и домашний каталог. Сначала холодный ответ на 64 токена, затем продолжение после инструмента с лимитом 16. Температура нулевая, рассуждения выключены. Клиент SSE общий. Штатные рендереры сверяют полные входные ID в u32 little-endian. Для Strata вызывается /tokenize на работающем сервере. Идентификатор GPU остаётся локально. Проверяются готовность, модули при старте, процессы задания и освобождение GPU. Запуск учитывается отдельно. RAM и VRAM измеряются на всём компьютере каждые 500 мс, короткие пики можно пропустить.
+
+В [таблице](strata-pairs/pairs.csv) приведены отношения B/A для времени до DONE, до первого видимого текста и оценки скорости потока (выход минус один, делённый на интервал между первой и последней порциями текста). Основная метрика — полное время холодного запроса. Внутренние счётчики движков имеют разные границы, отношения для них не вычисляются. Отсутствующие поля недоступны. Ошибки или нестабильность размещения внутри конфигурации исключают отношение. Замен нет. При шести независимых непрерывных наблюдениях интервал от минимума до максимума покрывает медиану с вероятностью 96,875%. Последовательные измерения могут зависеть друг от друга, интервал описательный. Он должен полностью выйти за худшую симметричную полосу шума A/A обоих движков при совпадающем направлении для обоих порядков. Иначе результат неопределённый.
+
+Qwenstein автоматически подбирал потоки CPU и пулы. RustingStrata использовал 14 потоков и 3469/2669/1848 экспертов GPU. У обоих Q8_0 с группами по 32. На 128K и 256K RustingStrata затратил меньше времени на холодный запрос. Для 4K и всех скоростей потока вывод неопределённый. На тёплом запросе RustingStrata учёл на один кешированный ID больше и на один выходной токен меньше. У Strata на GPU 0 размещение автоматическое, число слотов неизвестно, группы KV INT8 по 64 значения. Упаковка округляет веса, при `--spec 2` отмечены черновые токены даже с выключенным MTP. Поэтому исключены отношения тёплых запросов RustingStrata и все отношения Strata. Все 270 ответов верны. Отдельно проверяются [стабильность повторов](https://github.com/rislanov/qwenstein/issues/12), [качество живых задач](https://github.com/rislanov/qwenstein/issues/13) и [профилирование](https://github.com/rislanov/qwenstein/issues/19).

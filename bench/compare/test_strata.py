@@ -232,3 +232,52 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(strata.gpu_rows({8}), set())
         with patch.object(strata.subprocess, "check_output", return_value="[N/A]"):
             self.assertIsNone(strata.gpu_rows({23}))
+
+class CrossoverTests(unittest.TestCase):
+    def test_registration_and_noise(self):
+        import strata_report as stats
+        from strata_pairs import R, S, schedule
+
+        slots = list(schedule())
+        self.assertEqual(len(slots), 135)
+        self.assertEqual([s["phase"] for s in slots], ["warmup"]*9 + ["aa"]*54 + ["paired"]*72)
+        group = [dict(s, case="cold", status="pass", placement=1, output_sha256="same",
+                      wall_s=1 if s["engine"] == R else 2) for s in slots if s["capacity"] == 4096]
+        record = stats.compare(group, R, "wall_s")
+        self.assertEqual(record["ratio"], [.5]*6)
+        self.assertEqual(record["verdict"], "B lower")
+        self.assertNotIn("ratio", stats.compare(group, S, "wall_s"))
+        self.assertNotIn("ratio", stats.compare([dict(r, case="warm") for r in group], R, "wall_s"))
+        self.assertEqual(stats.ratio_summary([1.01]*6, 1.02)["verdict"], "inconclusive")
+        self.assertEqual(stats.ratio_summary([.8, 1.3]*3, 1)["verdict"], "inconclusive")
+        for change in (dict(status="timeout"), dict(wall_s=None), dict(placement=2), dict(modules=["changed"])):
+            altered = [dict(r) for r in group]
+            next(r for r in altered if r["engine"] == R and r["phase"] == "paired").update(change)
+            self.assertNotIn("ratio", stats.compare(altered, R, "wall_s"))
+
+    def test_public_series(self):
+        import strata_report as stats
+        from strata_pairs import engines
+
+        root = Path(__file__).resolve().parent / "strata-pairs"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "report"
+            stats.report(root, out)
+            self.assertEqual((root / "summary.md").read_bytes(), (out / "summary.md").read_bytes())
+            self.assertEqual((root / "pairs.csv").read_bytes(), (out / "pairs.csv").read_bytes())
+            rows = stats.load(root)
+            self.assertEqual(len(rows), 270)
+            trial = Path(tmp) / "changed"
+            trial.mkdir()
+            for name in ("manifest.json", "attempts.jsonl", "verified.json"):
+                (trial / name).write_bytes((root / name).read_bytes())
+            attempts = trial / "attempts.jsonl"
+            lines = attempts.read_bytes().splitlines(keepends=True)
+            lines[-1] = lines[-2]
+            attempts.write_bytes(b"".join(lines))
+            with self.assertRaisesRegex(ValueError, "unverified"):
+                stats.load(trial)
+            check = trial / "verified.json"
+            check.write_text(json.dumps(json.loads(check.read_bytes()) | {"attempts_sha256": engines.digest(attempts)}))
+            with self.assertRaisesRegex(ValueError, "out of order"):
+                stats.load(trial)
