@@ -136,17 +136,21 @@ def windows_job(kernel):
     return job
 
 
-def loaded_modules(kernel, job):
-    """Snapshot application DLLs from this job only, including child processes."""
+def job_pids(kernel, job):
     class Pids(ct.Structure):
         _fields_ = [("total", ct.c_ulong), ("count", ct.c_ulong), ("ids", ct.c_size_t * 32)]
 
     pids = Pids()
     if not kernel.QueryInformationJobObject(job, 3, ct.byref(pids), ct.sizeof(pids), None):
         raise ct.WinError(ct.get_last_error())
+    return pids.ids[:pids.count]
+
+
+def loaded_modules(kernel, job):
+    """Snapshot application DLLs from this job only, including child processes."""
     kernel.OpenProcess.restype = ct.c_void_p
     files = set()
-    for pid in pids.ids[:pids.count]:
+    for pid in job_pids(kernel, job):
         handle = ct.c_void_p(kernel.OpenProcess(0x410, False, pid))
         if not handle:
             raise ct.WinError(ct.get_last_error())
@@ -263,6 +267,8 @@ def server(cfg: dict, capacity: int, out: Path, timeout_s: float, *, disk_off=Fa
             record["ready_s"] = time.monotonic() - start
             if job:
                 try:
+                    if cfg.get("collect_pids"):
+                        record["job_pids"] = job_pids(kernel, job)
                     record["loaded_non_system_sha256"] = loaded_modules(kernel, job)
                 except OSError as error:
                     record["modules_error"] = str(error)
