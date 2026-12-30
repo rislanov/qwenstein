@@ -151,6 +151,28 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 patches.report(bundle)
 
+    def test_current_grades(self):
+        import patches
+        sample = Path(__file__).with_name('patch-current')
+        self.assertEqual(patches.report(sample), (sample / 'summary.md').read_text(encoding='utf8'))
+        self.assertEqual(patches.evidence.regrade(sample), 50)
+        rows = live.clients.jsonlines(sample / 'attempts.jsonl')
+        self.assertEqual(sum(r['outcome'] == 'solved' for r in rows), 30)
+        self.assertEqual(sum(len(r['usage']) for r in rows), 255)
+
+    def test_interrupted_export(self):
+        import patches
+        sample = Path(__file__).with_name('patch-current')
+        live.clients.dump(self.out / 'manifest.json', patches.read(sample / 'manifest.json'))
+        line = (sample / 'attempts.jsonl').read_bytes().splitlines()[0]
+        (self.out / 'attempts.jsonl').write_bytes(line + b'\n')
+        with patch.object(sys, 'argv', ['patches.py', 'run', str(self.out), '--config',
+                                        str(sample / 'manifest.json')]), patch.object(patches, 'run', return_value=False):
+            with self.assertRaisesRegex(SystemExit, 'cleanup failure'):
+                patches.main()
+        self.assertIn('Incomplete', (self.out / 'summary.md').read_text())
+        self.assertFalse((self.out / 'candidates.json').exists())
+
     def test_regrade_sample(self):
         import patches
         sample = Path(__file__).with_name('patch-sample')

@@ -1,0 +1,411 @@
+{
+  "schema": 2,
+  "isolation": {
+    "client_sha256": "a5aec7b867959070d398cee916a3f19522b37bdfa439a8ddd5e162eb885f8544",
+    "client_version": "2.7.0",
+    "sources": {
+      "patch_evidence.py": "d605b794203b3c9be46d4d4c6140f637a45d3dca1df1587452af899ed62de7f1",
+      "wsl/bridge.py": "eb5a909454ae5f92226a5360fb5be263dc98e98993043fce8cc80e060303347c",
+      "wsl/guest.py": "b482f6b23767956e873f1cfc741cf2a8889afde501fa8930e7cdc1a6304c2fbf",
+      "wsl/rootfs.py": "85e6cedb0152ebb8e7f6c0c50270bfec66928aefc9eb6b125352d0e01ef1cf69"
+    }
+  },
+  "mode": "live",
+  "source": {
+    "patches.py": "5261880f7c47def5f60b06ac2231450c250d9e2aa442a2e9e783bd427088036d",
+    "clients.py": "18e76129ec3bce9f1bbb40f0d3733e2f739f916e2e7bff68e6c206aaa2adb440",
+    "live.py": "ada8275654b84167ff93940347879812945af9e6b8673a9ed97d71eb502aedaf",
+    "engines.py": "40df268ef95e6b0625aad30594704afdd4411c8a3ed0aa9216e25baa9fdce8f9",
+    "replay.py": "a3aee0b381f5bbbd2c61a4cd0409780a971cfcd34db8efc5648fc41f9541a2b3",
+    "profile": "a244d2c4e4bcd7a1644f62aec4b694fbb56b3569c0b768e3c512c6bd98847687"
+  },
+  "repeats": 5,
+  "config_sha256": "7bd5effa36a80470712dd06b762ce178a17b43d906afb7f6d4706edf5bf82322",
+  "opencode_sha256": "eb5a909454ae5f92226a5360fb5be263dc98e98993043fce8cc80e060303347c",
+  "executable_sha256": {
+    "qwenstein": "45eafadde6a4a7a1a96f0348eb3fcf1299aff920a0e400f5dc60722d01805337",
+    "llama.cpp": "b746dce8cd3b770b8324103cc841543aad127f301d5ccbff1eba376e6bda9bdf"
+  },
+  "dll_sha256": {
+    "qwenstein": [
+      "352ba4ebe61e9a3b171f357a3daf5dd15b6af4a9857673ff893bd6fd2964c075",
+      "721eecf1057587faea574f3fee04a9d0b46b296a41ac88675de9fb02c964a2c8",
+      "8620fe02dcec69cbb671ed3a9d5bbad13b96b1976ecb1cfd0be8ccfad6c7eb1d"
+    ],
+    "llama.cpp": [
+      "101ae2b98be62704ec96e90a3c49373b76122fc6b502497a7b6fae9ab0f01564",
+      "242dd7e3d2b820361fffd5ed9683224a36a92c0629f812b7611941a08fcedde0",
+      "30e1edaf6d9c0917cb61de20c671246a4fa1b7701ed782c27452d749b2b69001",
+      "352ba4ebe61e9a3b171f357a3daf5dd15b6af4a9857673ff893bd6fd2964c075",
+      "3c8bed5db0b716b22549b5666d6f3e1ec28c07daf3b0e7f115834554b9cf2828",
+      "517b6a69ac9faa7354cffcbd92179aec0cc18a8f6237d36b28d9adfe8c912d8d",
+      "705850d176aad750495a6172552eae9e9cc1c07585eacf30d3832f8b2ee5d2f7",
+      "96649d6921b2ee1362ba8db3ece9dd2535f019131127ca926524547b6d23db74",
+      "ba19897a789403a563d5f214e0c77acc9d4e9c076e9c125f0e62dccaac3c4cc8",
+      "c5c82493ce4aa431fdf0cb588d529b755568acc25558d3adbd24453273fadd2a",
+      "c69bd5de2585fbc4fcfe81459e9b45b9788787792a63783167cd8af9346dcb39"
+    ]
+  },
+  "gguf_sha256": [
+    "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
+    "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  ],
+  "thinking": false,
+  "temperature": 0,
+  "requests": 16,
+  "tools": 24,
+  "max_output": 4096,
+  "total_output": 8192,
+  "jobs": [
+    {
+      "id": 1,
+      "engine": "qwenstein",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 2,
+      "engine": "llama.cpp",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 3,
+      "engine": "qwenstein",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 4,
+      "engine": "llama.cpp",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 5,
+      "engine": "qwenstein",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 6,
+      "engine": "llama.cpp",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 7,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 8,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 9,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 10,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 11,
+      "engine": "llama.cpp",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 12,
+      "engine": "qwenstein",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 13,
+      "engine": "llama.cpp",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 14,
+      "engine": "qwenstein",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 15,
+      "engine": "llama.cpp",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 16,
+      "engine": "qwenstein",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 17,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 18,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 19,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 20,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 21,
+      "engine": "qwenstein",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 22,
+      "engine": "llama.cpp",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 23,
+      "engine": "qwenstein",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 24,
+      "engine": "llama.cpp",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 25,
+      "engine": "qwenstein",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 26,
+      "engine": "llama.cpp",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 27,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 28,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 29,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 30,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 31,
+      "engine": "llama.cpp",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 32,
+      "engine": "qwenstein",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 33,
+      "engine": "llama.cpp",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 34,
+      "engine": "qwenstein",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 35,
+      "engine": "llama.cpp",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 36,
+      "engine": "qwenstein",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 37,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 38,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 39,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 40,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 41,
+      "engine": "qwenstein",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 42,
+      "engine": "llama.cpp",
+      "task": "repair",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 43,
+      "engine": "qwenstein",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 44,
+      "engine": "llama.cpp",
+      "task": "log",
+      "capacity": 131072,
+      "timeout_s": 180
+    },
+    {
+      "id": 45,
+      "engine": "qwenstein",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 46,
+      "engine": "llama.cpp",
+      "task": "multi",
+      "capacity": 131072,
+      "timeout_s": 240
+    },
+    {
+      "id": 47,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 48,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 131072,
+      "timeout_s": 480
+    },
+    {
+      "id": 49,
+      "engine": "qwenstein",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    },
+    {
+      "id": 50,
+      "engine": "llama.cpp",
+      "task": "repo",
+      "capacity": 262144,
+      "timeout_s": 720
+    }
+  ]
+}

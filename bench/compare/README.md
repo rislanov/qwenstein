@@ -36,7 +36,7 @@ python -I -B bench/compare/patches.py report ../trials
 
 Registration freezes file hashes, budgets and order. Each repeat reverses engine order. Each attempt starts a server, isolated client and workspace. Use an isolated test machine. File permissions and the restricted Python checker do not provide OS isolation. The client must reproduce the failure, edit allowed files, pass visible checks and continue after a tool result. Hidden cases run separately. Tasks cover a unit test, a build log, two files and a generated archive with rules at the start, middle and end. For the [repository task](https://github.com/rislanov/qwenstein/issues/13), 128K and 256K mean capacity. Inspect actual prompt counts separately.
 
-Only publish the three report files after review. Keep `private/`, config and cancellation output local. Every attempt counts, including server startup, grading, shutdown and failures. Zero solves leave time per patch undefined. Incomplete series have no aggregate rates. Post-tool latency runs from request receipt to first content or tool call. Missing counters show as `n/a`. Replay requires explicit `usage.prompt_tokens_details.replayed_tokens`. Missing completion counts prevent a solved verdict. Keep HTTP replay timings separate.
+Schema 1. Only publish the three report files after review. Keep `private/`, config and cancellation output local. Every attempt counts, including server startup, grading, shutdown and failures. Zero solves leave time per patch undefined. Incomplete series have no aggregate rates. Post-tool latency runs from request receipt to first content or tool call. Missing counters show as `n/a`. Replay requires explicit `usage.prompt_tokens_details.replayed_tokens`. Missing completion counts prevent a solved verdict. Keep HTTP replay timings separate.
 
 For a separate [cancellation diagnostic](https://github.com/rislanov/qwenstein/issues/12) against a running server, close the stream after the first visible content and retry the same request. Inspect `retry.json` and server logs for actual cancellation and restoration. Repeat at 262144 in a new directory. This checks transport only.
 
@@ -44,7 +44,38 @@ For a separate [cancellation diagnostic](https://github.com/rislanov/qwenstein/i
 python -I -B bench/compare/patches.py cancel ../retry --port 8080 --capacity 131072
 ~~~
 
-### Windows hardware run
+### Isolated Windows trials (schema 2)
+
+Qwenstein `cb66a18ba2ba4e66b9e9491c90e527d0b60f2145` · llama.cpp `aa16847d7c49c1094d076dc8e1cdd2413b485a98` · OpenCode 2.7.0 · RTX 4070 Ti 12 GB · Q8_0 · AB BA AB BA AB.
+
+Use a dedicated WSL2 test installation with the distribution name below unused. From the checkout root, build the root filesystem from the two verified archives. Compare installed versions to [the package list](patch-current/packages.txt). Alpine mirrors can change. Each job verifies the client binary and uses a fresh temporary directory, PID, mount and network namespaces, an unprivileged user, no Windows drives or interop and a loopback relay limited to the local model API. Only public project files and client settings enter the workspace. Keep the host isolated as well.
+
+~~~powershell
+curl.exe -fLsS -o ../alpine.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.8-x86_64.tar.gz
+curl.exe -fLsS -o ../oc.tar.gz https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-linux-x64-musl.tar.gz
+python -I -B bench/compare/wsl/rootfs.py ../alpine.tar.gz ../oc.tar.gz ../rootfs.tar
+wsl --import QwensteinBench29 ../wsl29 ../rootfs.tar --version 2
+wsl -d QwensteinBench29 --cd / -- /bin/sh -c 'apk add --no-cache python3 bash libstdc++ libgcc util-linux iproute2 ca-certificates git && opencode --version && python --version'
+wsl -d QwensteinBench29 --cd / -- /bin/sh -c 'apk info -v | sort'
+(Resolve-Path bench/compare/wsl/bridge.py).Path
+~~~
+
+Set `opencode` to the absolute path printed above, use five repeats and append `"-lv", "4"` to the single-slot llama.cpp arguments above. Run preflight, register and run in that order. Registration pins the launcher, client and sources. To repeat the automatic candidate export use `python -I -B bench/compare/patches.py export ../trials`. Review every candidate before publication. Interrupted runs retain a partial report and skip automatic export. For independent verification use only the published bundle.
+
+~~~powershell
+Copy-Item -Recurse bench/compare/patch-current ../copy29
+python -I -B bench/compare/patches.py report ../copy29
+python -I -B bench/compare/patches.py regrade ../copy29
+(Get-FileHash ../copy29/summary.md).Hash -eq (Get-FileHash bench/compare/patch-current/summary.md).Hash
+~~~
+
+Each patch digest covers compact sorted JSON mapping editable filenames to SHA-256 of the original UTF-8 bytes. Regrading checks completeness and runs the hidden checks in new directories. The client receives inline history labels explicitly identified as such, with unchanged permissions. [GPU observations](patch-current/checks.csv) match server processes to a single device at two-second intervals. The [cancel controls](patch-current/cancel.json) disconnected on first visible content and retried identical bodies at both capacities on both engines. All four retries completed outside scoring.
+
+[All 50 candidates](patch-current/summary.md) reached grading. Each engine solved 15/25, with ten failed repository cases that missed the special rule for −1. No denials, tool errors or timeouts. Including failures, Qwenstein produced 36.91 verified patches/hour and llama.cpp 14.28. Compare costs only within each setup. Six false strict flags are rendered differently. Initial repository prompts used 89,541/176,917 and 89,511/176,887 tokens respectively. Keep [fixed replay timings](../README.md) separate.
+
+Neither server supplies a direct replay count here. With a cold start, every following cache hit matched the entire previous evaluated frontier, proving zero repeated prefix evaluation across 205 continuations. Qwenstein timing records match request IDs and prompt plus decode steps. Single-slot llama.cpp logs match task starts and releases, with one final sampled token still unevaluated. Shorter hits or missing evidence leave replay undefined. Uncached equals prompt minus cached. Post-tool p95 uses nearest rank.
+
+### Earlier Windows run (schema 1)
 
 [50 live attempts](patch-sample/summary.md) used the same RTX 4070 Ti 12 GB, the pinned GGUF shards, Q8_0 KV and five repeats (AB BA AB BA AB). Both engines passed the three shorter tasks five times each. Neither produced a verified repository repair. Qwenstein hit permission denials at 128K and failed hidden cases at 256K. llama.cpp hit denials at both depths. A denial can invalidate a trajectory even if a later visible test passes. Budget and permission interruptions count in the denominator. Tool errors count CLI error events. A failing test can still be a completed shell action. The tool limit is checked from history and during grading. The proxy checks output budgets before forwarding and requires temperature zero and thinking off.
 

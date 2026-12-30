@@ -179,7 +179,8 @@ def report(out):
     digest = fingerprint(manifest)
     fields = set(measure({}, 0)) | set(jobs[0]) | {'manifest_sha256'}
     if manifest['schema'] == 2:
-        if manifest.get('isolation') != evidence.isolation() or manifest['mode'] != 'live':
+        if (manifest['mode'] != 'live' or manifest.get('isolation') != evidence.isolation()
+                or manifest['opencode_sha256'] != manifest['isolation']['sources']['wsl/bridge.py']):
             raise ValueError('unknown isolation setup')
         fields.update(('files_sha256', 'patch_sha256', 'usage'))
     for i, row in enumerate(rows):
@@ -389,7 +390,7 @@ def main():
     elif args.mode == 'run':
         completed = run(read(args.config), args.out)
     (args.out / 'summary.md').write_text(report(args.out), encoding='utf-8', newline='\n')
-    if args.mode == 'run' and read(args.out / 'manifest.json')['schema'] == 2:
+    if completed and args.mode == 'run' and read(args.out / 'manifest.json')['schema'] == 2:
         evidence.export(args.out)
     if not completed:
         raise SystemExit('Run stopped after interruption or cleanup failure. Inspect the private output directory.')

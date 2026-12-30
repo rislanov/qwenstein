@@ -36,7 +36,7 @@ python -I -B bench/compare/patches.py report ../trials
 
 Registracija fiksira heš vrednosti datoteka, ograničenja i redosled. Svako ponavljanje obrće redosled programa. Svaki pokušaj koristi nov server, izolovanog klijenta i radni direktorijum. Koristite izolovan računar za testiranje. Dozvole za datoteke i ograničena Python provera ne obezbeđuju izolaciju operativnog sistema. Klijent mora da reprodukuje grešku, izmeni dozvoljene datoteke, prođe vidljive provere i nastavi rad posle odgovora alata. Skrivene provere se pokreću posebno. Zadaci pokrivaju jedinični test, dnevnik izgradnje, izmenu dve datoteke i generisanu istoriju sa pravilima na početku, u sredini i na kraju. U [zadatku sa repozitorijumom](https://github.com/rislanov/qwenstein/issues/13) 128K i 256K označavaju kapacitet. Stvarne veličine zahteva proverite zasebno.
 
-Objavite samo tri proverene datoteke izveštaja. Zadržite `private/`, konfiguraciju i rezultate otkazivanja na računaru. Uračunajte svaki pokušaj, uključujući pokretanje i gašenje servera, proveru i neuspehe. Bez rešenja vreme po ispravci nije definisano. Nepotpune serije nemaju zbirne stope. Kašnjenje posle alata meri se od prijema zahteva do prvog teksta ili poziva alata. Nedostupni brojači imaju oznaku `n/a`. Za ponovo obrađene tokene potreban je izričit `usage.prompt_tokens_details.replayed_tokens`. Bez broja generisanih tokena nema potvrde uspeha. Vreme ponavljanja HTTP zahteva vodite posebno.
+Šema 1. Objavite samo tri proverene datoteke izveštaja. Zadržite `private/`, konfiguraciju i rezultate otkazivanja na računaru. Uračunajte svaki pokušaj, uključujući pokretanje i gašenje servera, proveru i neuspehe. Bez rešenja vreme po ispravci nije definisano. Nepotpune serije nemaju zbirne stope. Kašnjenje posle alata meri se od prijema zahteva do prvog teksta ili poziva alata. Nedostupni brojači imaju oznaku `n/a`. Za ponovo obrađene tokene potreban je izričit `usage.prompt_tokens_details.replayed_tokens`. Bez broja generisanih tokena nema potvrde uspeha. Vreme ponavljanja HTTP zahteva vodite posebno.
 
 Za zasebnu [dijagnostiku otkazivanja](https://github.com/rislanov/qwenstein/issues/12) na pokrenutom serveru komanda prekida tok nakon prvog vidljivog teksta i ponavlja isti zahtev. U `retry.json` i dnevnicima servera proverite otkazivanje i vraćanje stanja. Ponovite sa 262144 u novom direktorijumu. Ovo je samo provera prenosa.
 
@@ -44,7 +44,38 @@ Za zasebnu [dijagnostiku otkazivanja](https://github.com/rislanov/qwenstein/issu
 python -I -B bench/compare/patches.py cancel ../retry --port 8080 --capacity 131072
 ~~~
 
-### Provera na Windows računaru
+### Izolovana serija na Windows računaru (šema 2)
+
+Qwenstein `cb66a18ba2ba4e66b9e9491c90e527d0b60f2145` · llama.cpp `aa16847d7c49c1094d076dc8e1cdd2413b485a98` · OpenCode 2.7.0 · RTX 4070 Ti 12 GB · Q8_0 · AB BA AB BA AB.
+
+Na zasebnom računaru sa WSL2 i slobodnim imenom distribucije pokrenite komande iz korena repozitorijuma. Skripta proverava obe arhive. Uporedite verzije sa [spiskom paketa](patch-current/packages.txt), jer se Alpine paketi menjaju. Svaki pokušaj proverava klijenta i koristi privremeni direktorijum i zasebne prostore za procese, montiranje i mrežu. Neprivilegovan korisnik nema Windows diskove ni interop. Lokalni posrednik prosleđuje samo zahteve za API modela. Radni direktorijum dobija javne datoteke i podešavanja klijenta. Izolujte i sam računar.
+
+~~~powershell
+curl.exe -fLsS -o ../alpine.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.8-x86_64.tar.gz
+curl.exe -fLsS -o ../oc.tar.gz https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-linux-x64-musl.tar.gz
+python -I -B bench/compare/wsl/rootfs.py ../alpine.tar.gz ../oc.tar.gz ../rootfs.tar
+wsl --import QwensteinBench29 ../wsl29 ../rootfs.tar --version 2
+wsl -d QwensteinBench29 --cd / -- /bin/sh -c 'apk add --no-cache python3 bash libstdc++ libgcc util-linux iproute2 ca-certificates git && opencode --version && python --version'
+wsl -d QwensteinBench29 --cd / -- /bin/sh -c 'apk info -v | sort'
+(Resolve-Path bench/compare/wsl/bridge.py).Path
+~~~
+
+Za `opencode` unesite dobijenu apsolutnu putanju. Zadajte pet ponavljanja i dodajte `"-lv", "4"` argumentima za llama.cpp sa jednim slotom. Pokrenite preflight, register i run. Registracija beleži pokretač, klijenta i izvorni kod. Za ponovni izvoz koristite `python -I -B bench/compare/patches.py export ../trials`. Pregledajte svaku datoteku pre objave. Prekid čuva delimični izveštaj i preskače automatski izvoz. Za proveru je dovoljan javni skup.
+
+~~~powershell
+Copy-Item -Recurse bench/compare/patch-current ../copy29
+python -I -B bench/compare/patches.py report ../copy29
+python -I -B bench/compare/patches.py regrade ../copy29
+(Get-FileHash ../copy29/summary.md).Hash -eq (Get-FileHash bench/compare/patch-current/summary.md).Hash
+~~~
+
+Heš izmene obuhvata kompaktan JSON sa sortiranim imenima dozvoljenih datoteka i SHA-256 izvornih UTF-8 bajtova. Ponovno ocenjivanje proverava potpunost i pokreće skrivene testove u novim direktorijumima. Oznake u istoriji jasno su označene kao deo teksta. Dozvole su iste. [GPU merenja](patch-current/checks.csv) povezuju procese servera sa jednom karticom na svake dve sekunde. Posle [otkazivanja](patch-current/cancel.json) na prvom vidljivom tekstu sva četiri ponavljanja istog tela zahteva na oba programa i oba kapaciteta prošla su van bodovanja.
+
+[Svih 50 izmena](patch-current/summary.md) stiglo je do ocenjivanja. Oba programa rešila su po 15/25 zadataka. U po deset dugih pokušaja izostalo je posebno pravilo za −1. Nije bilo odbijenih dozvola, grešaka alata ni isteka vremena. Sa neuspesima Qwenstein je dao 36,91 proverenu izmenu na sat, a llama.cpp 14,28. Trošak važi za svaku konfiguraciju zasebno. Šest zastavica strict sa vrednošću false prikazano je različito. Početni zahtevi sa istorijom imali su 89 541/176 917 i 89 511/176 887 tokena. [Fiksna ponavljanja](../README_SR.md) su prikazana odvojeno.
+
+Direktan brojač ponovne obrade nije dostupan. Posle hladnog starta svih 205 nastavaka koristilo je ceo prethodno obrađeni prefiks, pa je broj ponovo obrađenih tokena nula. Qwenstein beleži ID zahteva i dužinu ulaza sa koracima dekodiranja. Kod llama.cpp sa jednim slotom provereni su početak i kraj zadatka, poslednji generisani token još nije obrađen. Kraće poklapanje ili nepotpuni podaci ostavljaju rezultat nepoznatim. Uncached je razlika prompt i cached. Za p95 posle alata rang se zaokružuje naviše.
+
+### Prethodna Windows serija (šema 1)
 
 [50 pokušaja uživo](patch-sample/summary.md) koristilo je istu RTX 4070 Ti 12 GB, fiksirane GGUF datoteke, KV Q8_0 i pet ponavljanja (AB BA AB BA AB). Oba sistema rešila su sva tri kraća zadatka po pet puta. Nije potvrđena nijedna ispravka zadatka sa istorijom. Qwenstein je na 128K naišao na zabrane, a na 256K nije prošao skrivene testove. llama.cpp je naišao na zabrane na obe dužine. Zabranjena radnja može da poništi pokušaj i kada vidljivi test kasnije prođe. Prekidi zbog dozvola i budžeta ulaze u imenilac. Greške alata računaju se po događajima klijenta. Neuspešan test može da bude završena shell radnja. Broj alata se proverava u istoriji i pri ocenjivanju. Posrednik pre slanja proverava budžet izlaza i zahteva temperaturu nula i isključeno razmišljanje.
 

@@ -1,0 +1,312 @@
+[
+  {
+    "id": 1,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 2,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    demand = max(0, tokens)\n    pages = (demand + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 3,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 4,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 5,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(pages, free)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    allocated = min(pages, free)\n    return free - allocated\n"
+    }
+  },
+  {
+    "id": 6,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        return free\n    return free - min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 7,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    usable = max(0, free - 2)\n    return min(pages, usable)\n"
+    }
+  },
+  {
+    "id": 8,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 9,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    usable = max(0, free - 5)\n    return min(usable, pages)\n"
+    }
+  },
+  {
+    "id": 10,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 11,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    demand = max(0, tokens)\n    pages = (demand + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 12,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 13,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 14,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 15,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        return free\n    return free - min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 16,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(pages, free)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    allocated = min(pages, free)\n    return free - allocated\n"
+    }
+  },
+  {
+    "id": 17,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 18,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    usable = max(0, free - 2)\n    return min(pages, usable)\n"
+    }
+  },
+  {
+    "id": 19,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 20,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    usable = max(0, free - 5)\n    return min(usable, pages)\n"
+    }
+  },
+  {
+    "id": 21,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 22,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    demand = max(0, tokens)\n    pages = (demand + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 23,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 24,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 25,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(pages, free)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    allocated = min(pages, free)\n    return free - allocated\n"
+    }
+  },
+  {
+    "id": 26,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        return free\n    return free - min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 27,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    usable = max(0, free - 2)\n    return min(pages, usable)\n"
+    }
+  },
+  {
+    "id": 28,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 29,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    usable = max(0, free - 5)\n    return min(usable, pages)\n"
+    }
+  },
+  {
+    "id": 30,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 31,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    demand = max(0, tokens)\n    pages = (demand + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 32,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 33,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 34,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 35,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        return free\n    return free - min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 36,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(pages, free)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    allocated = min(pages, free)\n    return free - allocated\n"
+    }
+  },
+  {
+    "id": 37,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 38,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    usable = max(0, free - 2)\n    return min(pages, usable)\n"
+    }
+  },
+  {
+    "id": 39,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 40,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    usable = max(0, free - 5)\n    return min(usable, pages)\n"
+    }
+  },
+  {
+    "id": 41,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 42,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    demand = max(0, tokens)\n    pages = (demand + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 43,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 44,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 45,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(pages, free)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    allocated = min(pages, free)\n    return free - allocated\n"
+    }
+  },
+  {
+    "id": 46,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        return free\n    return free - min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "id": 47,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    usable = max(0, free - 2)\n    return min(pages, usable)\n"
+    }
+  },
+  {
+    "id": 48,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "id": 49,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    usable = max(0, free - 5)\n    return min(usable, pages)\n"
+    }
+  },
+  {
+    "id": 50,
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    return min(free, pages)\n"
+    }
+  }
+]

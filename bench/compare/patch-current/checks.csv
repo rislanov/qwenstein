@@ -1,0 +1,51 @@
+id,engine,task,capacity,outcome,cause,wall_s,startup_s,placement,gpu_samples,permissions,initial_prompt,initial_cached,peak_prompt,generated,replayed,errors
+1,qwenstein,repair,131072,solved,verified,30.1086,20.515,slots 581/1644/558,6,,2086,0,2537,322,0,0
+2,llama.cpp,repair,131072,solved,verified,28.3714,7.406,CUDA0 model MiB 7557.65,13,,2056,0,2501,353,0,0
+3,qwenstein,log,131072,solved,verified,31.8916,19.813,slots 581/1644/558,7,,2090,0,6078,368,0,0
+4,llama.cpp,log,131072,solved,verified,41.0286,7.469,CUDA0 model MiB 7557.65,19,,2060,0,6211,556,0,0
+5,qwenstein,multi,131072,solved,verified,32.5442,19.843,slots 581/1644/558,7,,2094,0,2860,532,0,0
+6,llama.cpp,multi,131072,solved,verified,34.8005,7.406,CUDA0 model MiB 7557.65,16,,2064,0,2930,559,0,0
+7,qwenstein,repo,131072,failed,grading,75.6025,19.828,slots 581/1644/558,27,,89541,0,90070,349,0,0
+8,llama.cpp,repo,131072,failed,grading,221.8376,7.609,CUDA0 model MiB 7557.65,106,,89511,0,90027,402,0,0
+9,qwenstein,repo,262144,failed,grading,123.6447,19.812,slots 392/1194/424,50,,176917,0,177383,276,0,0
+10,llama.cpp,repo,262144,failed,grading,428.9944,7.047,CUDA0 model MiB 5400.72,205,,176887,0,177339,361,0,0
+11,llama.cpp,repair,131072,solved,verified,27.7867,7.219,CUDA0 model MiB 7557.65,13,,2056,0,2501,353,0,0
+12,qwenstein,repair,131072,solved,verified,29.3253,19.828,slots 581/1644/558,6,,2086,0,2537,322,0,0
+13,llama.cpp,log,131072,solved,verified,41.2899,7.547,CUDA0 model MiB 7557.65,19,,2060,0,6211,556,0,0
+14,qwenstein,log,131072,solved,verified,31.6222,19.844,slots 581/1644/558,7,,2090,0,6078,368,0,0
+15,llama.cpp,multi,131072,solved,verified,34.7973,7.391,CUDA0 model MiB 7557.65,16,,2064,0,2930,559,0,0
+16,qwenstein,multi,131072,solved,verified,32.4414,19.828,slots 581/1644/558,7,,2094,0,2860,532,0,0
+17,llama.cpp,repo,131072,failed,grading,222.7531,7.438,CUDA0 model MiB 7557.65,106,,89511,0,90027,402,0,0
+18,qwenstein,repo,131072,failed,grading,75.3038,19.797,slots 581/1644/558,28,,89541,0,90070,349,0,0
+19,llama.cpp,repo,262144,failed,grading,430.5716,6.953,CUDA0 model MiB 5400.72,205,,176887,0,177339,361,0,0
+20,qwenstein,repo,262144,failed,grading,123.904,19.922,slots 392/1194/424,50,,176917,0,177383,276,0,0
+21,qwenstein,repair,131072,solved,verified,29.2743,19.812,slots 581/1644/558,5,,2086,0,2537,322,0,0
+22,llama.cpp,repair,131072,solved,verified,28.4909,7.765,CUDA0 model MiB 7557.65,14,,2056,0,2501,353,0,0
+23,qwenstein,log,131072,solved,verified,31.8391,19.844,slots 581/1644/558,7,,2090,0,6078,368,0,0
+24,llama.cpp,log,131072,solved,verified,41.0184,7.437,CUDA0 model MiB 7557.65,19,,2060,0,6211,556,0,0
+25,qwenstein,multi,131072,solved,verified,32.3444,19.812,slots 581/1644/558,7,,2094,0,2860,532,0,0
+26,llama.cpp,multi,131072,solved,verified,34.6866,7.485,CUDA0 model MiB 7557.65,16,,2064,0,2930,559,0,0
+27,qwenstein,repo,131072,failed,grading,75.5729,19.812,slots 581/1644/558,27,,89541,0,90070,349,0,0
+28,llama.cpp,repo,131072,failed,grading,221.8969,7.657,CUDA0 model MiB 7557.65,106,,89511,0,90027,402,0,0
+29,qwenstein,repo,262144,failed,grading,123.4557,19.812,slots 392/1194/424,50,,176917,0,177383,276,0,0
+30,llama.cpp,repo,262144,failed,grading,429.3797,6.969,CUDA0 model MiB 5400.72,205,,176887,0,177339,361,0,0
+31,llama.cpp,repair,131072,solved,verified,28.1648,7.375,CUDA0 model MiB 7557.65,14,,2056,0,2501,353,0,0
+32,qwenstein,repair,131072,solved,verified,29.2064,19.812,slots 581/1644/558,6,,2086,0,2537,322,0,0
+33,llama.cpp,log,131072,solved,verified,41.1499,7.578,CUDA0 model MiB 7557.65,19,,2060,0,6211,556,0,0
+34,qwenstein,log,131072,solved,verified,31.6639,19.796,slots 581/1644/558,6,,2090,0,6078,368,0,0
+35,llama.cpp,multi,131072,solved,verified,34.8418,7.438,CUDA0 model MiB 7557.65,17,,2064,0,2930,559,0,0
+36,qwenstein,multi,131072,solved,verified,32.2852,19.812,slots 581/1644/558,6,,2094,0,2860,532,0,0
+37,llama.cpp,repo,131072,failed,grading,224.2346,7.375,CUDA0 model MiB 7557.65,107,,89511,0,90027,402,0,0
+38,qwenstein,repo,131072,failed,grading,75.4386,19.844,slots 581/1644/558,27,,89541,0,90070,349,0,0
+39,llama.cpp,repo,262144,failed,grading,426.988,6.937,CUDA0 model MiB 5400.72,204,,176887,0,177339,361,0,0
+40,qwenstein,repo,262144,failed,grading,123.3184,19.828,slots 392/1194/424,49,,176917,0,177383,276,0,0
+41,qwenstein,repair,131072,solved,verified,29.2954,19.797,slots 581/1644/558,5,,2086,0,2537,322,0,0
+42,llama.cpp,repair,131072,solved,verified,28.1795,7.422,CUDA0 model MiB 7557.65,14,,2056,0,2501,353,0,0
+43,qwenstein,log,131072,solved,verified,31.7333,19.812,slots 581/1644/558,7,,2090,0,6078,368,0,0
+44,llama.cpp,log,131072,solved,verified,41.3822,7.593,CUDA0 model MiB 7557.65,20,,2060,0,6211,556,0,0
+45,qwenstein,multi,131072,solved,verified,32.335,19.828,slots 581/1644/558,7,,2094,0,2860,532,0,0
+46,llama.cpp,multi,131072,solved,verified,34.8718,7.547,CUDA0 model MiB 7557.65,16,,2064,0,2930,559,0,0
+47,qwenstein,repo,131072,failed,grading,75.4872,19.797,slots 581/1644/558,27,,89541,0,90070,349,0,0
+48,llama.cpp,repo,131072,failed,grading,222.3473,7.641,CUDA0 model MiB 7557.65,106,,89511,0,90027,402,0,0
+49,qwenstein,repo,262144,failed,grading,123.386,19.829,slots 392/1194/424,50,,176917,0,177383,276,0,0
+50,llama.cpp,repo,262144,failed,grading,430.9102,7.078,CUDA0 model MiB 5400.72,206,,176887,0,177339,361,0,0
