@@ -19,7 +19,7 @@ Priloženi primer sadrži 3 584 tokena u prozoru od 4K. Komanda meri obradu ulaz
 
 ## Javni HTTP test
 
-Koristite čistu radnu kopiju na Windowsu, program izgrađen iz iste kopije sa `target/dist/package-inputs.json`, prethodno proveren direktorijum modela i jednu podržanu karticu u izlazu `nvidia-smi`. Sintetički tekst se ponavlja pa rezultate ne treba porediti sa istorijskom tabelom. Svaki put izaberite nov direktorijum za rezultate. Prvo pokrenite kratki test 4K. Druga komanda dodaje 128K i 256K. Poslednje dve komande rade i bez mreže i modela.
+Koristite čistu radnu kopiju na Windowsu, program izgrađen iz iste kopije sa `target/dist/package-inputs.json`, prethodno proveren direktorijum modela i jednu podržanu karticu u izlazu `nvidia-smi`. Sintetički tekst se ponavlja pa rezultate ne treba porediti sa istorijskom tabelom. Svaki put izaberite nov direktorijum za rezultate. Prvo pokrenite kratki test 4K. Druga komanda dodaje 128K i 256K. Poslednje dve komande rade i bez mreže i modela. Nastavak posle rezultata alata ima ograničenje od 16 tokena. Za računare sa više GPU uređaja pogledajte [#25](https://github.com/rislanov/qwenstein/issues/25).
 
 ~~~powershell
 python -I -B bench/public_bench.py run ../smoke --model-dir $ModelDir

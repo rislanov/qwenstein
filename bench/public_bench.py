@@ -337,7 +337,7 @@ def cancel(port, body, deadline):
         connection.close()
 
 
-def failed_window(path, offset, row):
+def failed_window(path, offset, row, *, interrupted=False):
     """Each server is serial. A failed HTTP response may carry no request ID."""
     with path.open("rb") as stream:
         stream.seek(offset)
@@ -345,7 +345,7 @@ def failed_window(path, offset, row):
     retries = sum(line.startswith(b"prefill retry {") for line in lines)
     timeouts = sum(line.startswith(b"CPU timeout {") for line in lines)
     if retries or any(line.startswith(b"qwenstein request timing ") for line in lines):
-        row["prefill_retries"] = retries
+        row["interrupted_prefill_retries" if interrupted else "prefill_retries"] = retries
     if timeouts:
         row["cpu_timeouts"] = timeouts
         if row["status"] == "failed":
@@ -355,8 +355,15 @@ def failed_window(path, offset, row):
 def attempt(port, launch, row, body, timeout):
     deadline = time.monotonic() + timeout
     if row["case"] == "retry":
-        request = cancel(port, body, deadline)
-        interrupted = log_entry(launch, b"request timing", request, deadline)
+        log = launch / "server.log"
+        offset = log.stat().st_size
+        try:
+            request = cancel(port, body, deadline)
+            interrupted = log_entry(launch, b"request timing", request, deadline)
+        except quick.ERRORS as error:
+            row["status"] = "timeout" if isinstance(error, TimeoutError) else "failed"
+            failed_window(log, offset, row, interrupted=True)
+            return
         row["interrupted_prefill_retries"] = interrupted["prefill_retries"]
         if interrupted["completed"] is not False or interrupted["generated_ids"] < 1:
             row["status"] = "cancel_unconfirmed"

@@ -242,6 +242,15 @@ class PublicBench(unittest.TestCase):
         self.assertEqual(retry['status'], 'prefill_recovered')
         self.assertEqual((retry['interrupted_prefill_retries'], retry['prefill_retries']), (1, 0))
 
+        server.write_text(server.read_text(encoding="utf8").replace(
+            "if not cancel and 'retry' not in os.getcwd():", "if cancel:"), encoding="utf8")
+        with patch.object(bench, "sample", return_value=None):
+            self.assertFalse(bench.collect(cfg, self.plan, self.out / "early"))
+        last = json.loads((self.out / "early/public/attempts.jsonl").read_bytes().splitlines()[-1])
+        self.assertEqual(last["status"], "cpu_timeout")
+        self.assertEqual((last["interrupted_prefill_retries"], last["cpu_timeouts"]), (1, 2))
+        self.assertNotIn("prefill_retries", last)
+
     def test_peak_evidence(self):
         import csv
         for count, peak in [(0, 100), (True, 100), (1, 0), (1, -1)]:
