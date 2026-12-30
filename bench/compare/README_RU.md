@@ -148,7 +148,8 @@ $env:QWEN_SHARD1,$env:QWEN_SHARD2 = (Get-ChildItem "$root/model/*.gguf" | Sort-O
 # Use separate clean source trees for the two offline probes.
 $rust = "$root/RustingStrata"
 $q = "$root/q-source"
-git worktree add --detach $q HEAD
+$revision = (Get-Content "$Build/build.json" -Raw | ConvertFrom-Json).source_sha
+git worktree add --detach $q $revision
 New-Item -ItemType Directory -Force "$q/examples", "$rust/examples" | Out-Null
 Copy-Item bench/compare/qwenstein_ids.rs "$q/examples/"
 Copy-Item bench/compare/rusting_ids.rs "$rust/examples/"

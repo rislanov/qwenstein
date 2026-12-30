@@ -281,3 +281,33 @@ class CrossoverTests(unittest.TestCase):
             check.write_text(json.dumps(json.loads(check.read_bytes()) | {"attempts_sha256": engines.digest(attempts)}))
             with self.assertRaisesRegex(ValueError, "out of order"):
                 stats.load(trial)
+
+    def test_tokenize_deadline(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        import time
+        import strata_pairs
+
+        class Drip(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.end_headers()
+                try:
+                    for byte in b'{"tokens": [1,2,3]}':
+                        self.wfile.write(bytes([byte]))
+                        time.sleep(.04)
+                except OSError:
+                    pass
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Drip) as server:
+            thread = threading.Thread(target=server.handle_request, daemon=True)
+            server.timeout = 1
+            thread.start()
+            with self.assertRaises(TimeoutError):
+                strata_pairs.tokenize(server.server_port, b"{}", timeout=.2)
+            thread.join(2)
+            self.assertFalse(thread.is_alive())

@@ -140,13 +140,21 @@ def released(pids):
     return bool(pids) and strata.gpu_rows(pids) == set()
 
 
-def tokenize(port, raw):
-    connection = http.client.HTTPConnection(engines.HOST, port, timeout=90)
+def tokenize(port, raw, timeout=90):
+    deadline = time.monotonic() + timeout
+    connection = http.client.HTTPConnection(engines.HOST, port, timeout=timeout)
     try:
-        connection.request("POST", "/tokenize", raw, {"Content-Type": "application/json"})
-        reply = connection.getresponse()
-        check(reply.status == 200, "tokenize failed")
-        tokens = json.load(reply)["tokens"]
+        connection.connect()
+        timer = threading.Timer(replay._remaining(deadline), replay._abort, (connection.sock,))
+        timer.start()
+        try:
+            connection.request("POST", "/tokenize", raw, {"Content-Type": "application/json"})
+            with connection.getresponse() as reply:
+                check(reply.status == 200, "tokenize failed")
+                tokens = json.load(reply)["tokens"]
+        finally:
+            timer.cancel()
+            replay._remaining(deadline)
         return hashlib.sha256(struct.pack(f"<{len(tokens)}I", *tokens)).hexdigest()
     finally:
         connection.close()
