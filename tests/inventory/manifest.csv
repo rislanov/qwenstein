@@ -46,6 +46,7 @@ bench/compare/test_engines.py,test_engines.EngineTests.test_seed_only_compiled_c
 bench/compare/test_engines.py,test_engines.EngineTests.test_registered_pack,0,local,pass,ordinary
 bench/compare/test_engines.py,test_engines.EngineTests.test_load,0,local,pass,ordinary
 bench/compare/test_tool_order.py,test_tool_order.ToolOrderTests.test_argument_controls,0,local,pass,ordinary
+bench/compare/test_tool_order.py,test_tool_order.ToolOrderTests.test_replay_evidence,0,local,pass,ordinary
 bench/compare/test_tool_order.py,test_tool_order.ToolOrderTests.test_interrupted_stream_and_stale_echo,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_oracles,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_wire_history_and_identity,0,local,pass,ordinary

@@ -67,3 +67,45 @@ class ToolOrderTests(unittest.TestCase):
             results[-1]["tool_call_id"] = "unknown"
             with self.assertRaises(ValueError):
                 check()
+
+    def test_replay_evidence(self):
+        import csv
+        import math
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2] / "tests/http"
+        groups = json.loads((root / "tool-replay.json").read_bytes())
+        states = json.loads((root / "tool-state.json").read_bytes())
+        with (root / "tool-order.csv").open(encoding="utf8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 58)
+        self.assertEqual(len({(r["capacity"], r["transport"], r["calls"], r["case"]) for r in rows}), 58)
+        fixtures = {(g["capacity"], len(g["base"]["messages"][2]["tool_calls"]), name): (g, value)
+                    for g in groups for name, value in g["variants"].items()}
+        self.assertEqual(len(states), 16)
+        self.assertEqual({s["witness"] for s in states}, set(range(16)))
+        for state in states:
+            self.assertTrue(state["cold_first"] and state["cold_top1"])
+            self.assertEqual(len(state["cold_rows"]), 4)
+            for kl, margin, same in state["cold_rows"]:
+                self.assertTrue(math.isfinite(kl) and kl >= 0 and math.isfinite(margin) and margin > 0 and same)
+        seen = set()
+        for r in rows:
+            if r["case"] == "unknown":
+                self.assertEqual(r["status"], "400")
+                self.assertFalse(r["witness"] or r["cached"])
+                continue
+            self.assertEqual((r["status"], r["correct"]), ("200", "True"))
+            key = int(r["capacity"]), int(r["calls"]), r["case"]
+            group, variant = fixtures[key]
+            seen.add(key)
+            self.assertEqual(int(r["initial_prompt"]), group["initial"])
+            self.assertEqual(int(r["saved"]), group["saved"])
+            self.assertEqual(int(r["cached"]), variant["cached"])
+            self.assertEqual(int(r["prompt"]), variant["prompt"])
+            self.assertEqual(int(r["common"]), int(r["cached"]) + int(r["replayed"]))
+            self.assertEqual(int(r["prompt"]), int(r["common"]) + int(r["novel"]))
+            self.assertEqual(int(r["uncached"]), int(r["replayed"]) + int(r["novel"]))
+            self.assertEqual(r["first_delta"], r["common"] if int(r["common"]) < group["saved"] else "")
+        self.assertEqual(seen, set(fixtures))
+        self.assertEqual({int(r["witness"]) for r in rows if r["witness"]}, set(range(16)))
