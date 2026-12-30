@@ -17,6 +17,37 @@ $second = Join-Path $ModelDir 'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
 
 Priloženi primer sadrži 3 584 tokena u prozoru od 4K. Komanda meri obradu ulaza, generisanje i kašnjenje ponovljenog zahteva u Qwensteinu.
 
+## Javni HTTP test
+
+Koristite čistu radnu kopiju na Windowsu, program izgrađen iz iste kopije sa `target/dist/package-inputs.json`, prethodno proveren direktorijum modela i jednu podržanu karticu u izlazu `nvidia-smi`. Sintetički tekst se ponavlja pa rezultate ne treba porediti sa istorijskom tabelom. Svaki put izaberite nov direktorijum za rezultate. Prvo pokrenite kratki test 4K. Druga komanda dodaje 128K i 256K. Poslednje dve komande rade i bez mreže i modela.
+
+~~~powershell
+python -I -B bench/public_bench.py run ../smoke --model-dir $ModelDir
+python -I -B bench/public_bench.py run ../full --model-dir $ModelDir --full --repeats 3
+python -I -B bench/public_bench.py report ../full/public
+python -I -B bench/public_bench.py fixtures ../requests
+~~~
+
+Generator upisuje ponovljiva tela zahteva i ispisuje SHA-256 vrednosti. Prvi par za svaki kapacitet služi za zagrevanje (ponavljanje 0). Za svaki par se pokreće nov server sa isključenim kešom na disku. Pohlepno dekodiranje bez razmišljanja treba da vrati 64 ponavljanja reči `blue` u 64 tokena. Topli zahtev dodaje simuliran rezultat alata zadatoj istoriji. Očekuje se `ORCHID` uz ponovnu upotrebu prefiksa. Broje se ulazni, keširani i generisani tokeni. Na zasebnom serveru klijent prekida vezu nakon prvog teksta i ponavlja zahtev tek nakon potvrđenog prekida. [Provera ponovljenog zahteva](https://github.com/rislanov/qwenstein/issues/12) ne potvrđuje stabilnost.
+
+Server meri obradu novih tokena pri prefill fazi i potvrđene korake dekodiranja. `first_token_s` meri vreme do prvog tokena motora. `visible_s` i `wall_s` teku od početka zahteva na klijentu do prvog teksta i `[DONE]`. `s_per_token` je vreme dekodiranja podeljeno brojem izlaznih tokena posle prvog. Maksimalna potrošnja sistemskog RAM-a i VRAM-a kartice uzorkuje se tokom HTTP zahteva sa ciljnim intervalom od 500 ms. Nedostupne vrednosti se prikazuju kao `n/a`. Podrazumevani rok za pokretanje ili zahtev je 1.800 sekundi.
+
+CSV beleži izvor keša. Topli zahtev zahteva uspešan hladni zahtev. Izveštaj isključuje različite rasporede, neusklađene brojeve tokena i različite izvore keša za isto opterećenje. Vreme dekodiranja obuhvata i završni korak potvrde stop tokena kada postoji. Za poznat neuspeh ove verzije dodajte komandi `run` opciju `--failed-check kld`, `--failed-check regression` ili `--failed-check paired`. Izveštaj navodi neuspehe i vraća kod različit od nule. Bez dokaza provera ostaje nepotvrđena. Ponavljanja sama po sebi ne čine uparenu seriju.
+
+Delite samo pregledani direktorijum `public`. Susedni dnevnici i HTTP zapisi ostaju lokalni. `manifest.json` čuva ulaze i podešavanja, `attempts.jsonl` ishode pokušaja, a `report` ponovo pravi `attempts.csv` i `summary.md`. Izlazni kod različit od nule označava greške, uključujući nepotpuna merenja. Pre poređenja proverite raspored u svim redovima. Šum A/A izmerite zasebno na hardveru. Za kvalifikaciju su potrebne [uparene provere](../tests/performance/README_SR.md) i [KLD](../tests/quality/kld/README_SR.md).
+
+### Primer serije A/A
+
+Obnovite izveštaje iz [šest javnih skupova podataka](aa/noise.csv) bez GPU-a. Komanda u novom direktorijumu pravi CSV i Markdown za svaku polovinu para i zbirnu tabelu `noise.csv`.
+
+~~~sh
+python -I -B bench/aa/noise.py ../aaReport
+~~~
+
+Obe strane koristile su RTX 4070 Ti i reviziju `a0793acd98330a432a5a83ff176a80248545a890`. Ta verzija nije beležila interna ponavljanja prefill obrade kod uspešnih zahteva. U novim merenjima takvi zahtevi dobijaju oznaku `prefill_recovered` i izuzimaju se iz zbirnih rezultata. Jedno merenje memorije može da propusti vršnu vrednost. Redosled tri para bio je AB, BA, AB uz `--full --repeats 1` i podrazumevani rok za svaku polovinu. Izuzeti su ponavljanje 0 i dijagnostika prekida. Potrebni su uspešno zagrevanje, isti raspored, izvor keša, brojevi tokena i heševi odgovora. Nije bilo zamena. Šum je najveća vrednost max(B/A, A/B) − 1 za tri potpuna para. Ova opisna serija ne zamenjuje zasebne uparene regresione provere.
+
+Od 90 zapisa uspešno je 88. Pri 256K u 3a CPU je dva puta prekoračio rok za prefill, uključujući interni ponovni pokušaj. Hladni zahtev nije uspeo pa je topli preskočen. Uspešna merenja iz 3b su sačuvana. Medijane i rasponi za 256K obuhvataju samo dva potpuna para (n = 4), bez procene šuma. Svih 18 ponovnih pokušaja posle prekida je uspelo. To ne potvrđuje stabilnost dugih sesija.
+
 ## Ranija merenja
 
 Merenja razvojnih verzija pre 0.1.0 obavljena su na Windowsu uz RTX 4070 Ti 12 GB, Core i5-14600KF i 64 GB DDR5. Tabele prikazuju zbirne rezultate. Tačne verzije programa i izvorni zapisi sesija nisu uključeni u ovaj paket izvornog koda.
