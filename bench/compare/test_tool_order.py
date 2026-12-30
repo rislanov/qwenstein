@@ -99,6 +99,17 @@ class ToolOrderTests(unittest.TestCase):
             key = int(r["capacity"]), int(r["calls"]), r["case"]
             group, variant = fixtures[key]
             seen.add(key)
+            state = states[int(r["witness"])]
+            self.assertEqual(state["witness"], int(r["witness"]))
+            self.assertEqual((state["capacity"], state["calls"], state["common"]), (*key[:2], int(r["common"])))
+            self.assertIn(key[2], state["cases"])
+            for k in ("old", "new"):
+                self.assertEqual(r[k + "_id"], "" if state[k] is None else str(state[k]))
+            self.assertTrue(0 < float(r["engine_ttft_s"]) <= float(r["wall_s"]) < math.inf)
+            if r["transport"] == "SSE":
+                self.assertTrue(0 < float(r["visible_s"]) <= float(r["wall_s"]))
+            else:
+                self.assertEqual(r["visible_s"], "")
             self.assertEqual(int(r["initial_prompt"]), group["initial"])
             self.assertEqual(int(r["saved"]), group["saved"])
             self.assertEqual(int(r["cached"]), variant["cached"])

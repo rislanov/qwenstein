@@ -34,7 +34,22 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 1,
+    "common": 3334,
+    "old": null,
+    "new": null,
+    "cases": [
+      "original",
+      "space",
+      "float",
+      "type",
+      "duplicate",
+      "other",
+      "stale",
+      "interrupt"
+    ]
   },
   {
     "witness": 1,
@@ -71,7 +86,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 1,
+    "common": 3305,
+    "old": 9226,
+    "new": 3075,
+    "cases": [
+      "reverse"
+    ]
   },
   {
     "witness": 2,
@@ -108,7 +131,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 1,
+    "common": 3309,
+    "old": 13,
+    "new": 198,
+    "cases": [
+      "normalize"
+    ]
   },
   {
     "witness": 3,
@@ -145,7 +176,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 1,
+    "common": 3305,
+    "old": 9226,
+    "new": 3075,
+    "cases": [
+      "both"
+    ]
   },
   {
     "witness": 4,
@@ -182,7 +221,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 1,
+    "common": 3308,
+    "old": 18,
+    "new": 22,
+    "cases": [
+      "edit"
+    ]
   },
   {
     "witness": 5,
@@ -219,7 +266,22 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 2,
+    "common": 3409,
+    "old": null,
+    "new": null,
+    "cases": [
+      "original",
+      "space",
+      "float",
+      "type",
+      "duplicate",
+      "other",
+      "stale",
+      "interrupt"
+    ]
   },
   {
     "witness": 6,
@@ -256,7 +318,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 2,
+    "common": 3380,
+    "old": 9226,
+    "new": 3075,
+    "cases": [
+      "reverse"
+    ]
   },
   {
     "witness": 7,
@@ -293,7 +363,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 2,
+    "common": 3384,
+    "old": 13,
+    "new": 198,
+    "cases": [
+      "normalize"
+    ]
   },
   {
     "witness": 8,
@@ -330,7 +408,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 2,
+    "common": 3380,
+    "old": 9226,
+    "new": 3075,
+    "cases": [
+      "both"
+    ]
   },
   {
     "witness": 9,
@@ -367,7 +453,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 2,
+    "common": 3383,
+    "old": 19,
+    "new": 22,
+    "cases": [
+      "edit"
+    ]
   },
   {
     "witness": 10,
@@ -404,7 +498,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 4096,
+    "calls": 2,
+    "common": 3344,
+    "old": 18,
+    "new": 19,
+    "cases": [
+      "swap"
+    ]
   },
   {
     "witness": 11,
@@ -441,7 +543,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 131072,
+    "calls": 1,
+    "common": 130310,
+    "old": null,
+    "new": null,
+    "cases": [
+      "original"
+    ]
   },
   {
     "witness": 12,
@@ -478,7 +588,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 131072,
+    "calls": 1,
+    "common": 130285,
+    "old": 13,
+    "new": 198,
+    "cases": [
+      "normalize"
+    ]
   },
   {
     "witness": 13,
@@ -515,7 +633,15 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 131072,
+    "calls": 1,
+    "common": 130281,
+    "old": 9226,
+    "new": 3075,
+    "cases": [
+      "reverse"
+    ]
   },
   {
     "witness": 14,
@@ -552,7 +678,16 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 262144,
+    "calls": 1,
+    "common": 261380,
+    "old": null,
+    "new": null,
+    "cases": [
+      "original",
+      "normalize"
+    ]
   },
   {
     "witness": 15,
@@ -589,6 +724,14 @@
     "cold_kv": false,
     "cold_recurrent": false,
     "cold_counts": false,
-    "cold_adapt": false
+    "cold_adapt": false,
+    "capacity": 262144,
+    "calls": 1,
+    "common": 261353,
+    "old": 9226,
+    "new": 3075,
+    "cases": [
+      "reverse"
+    ]
   }
 ]
