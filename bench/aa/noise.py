@@ -72,8 +72,16 @@ def analyze(root):
 
 if __name__ == "__main__":
     import shutil
-    root = Path(sys.argv[1])
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--current", action="store_true", help="use the complete retry-aware calibration")
+    args = parser.parse_args()
+    source = Path(__file__).resolve().parent
+    if args.current:
+        source /= "current"
+    root = args.root
     root.mkdir()
     for name in ("1a", "1b", "2b", "2a", "3a", "3b"):
-        shutil.copytree(Path(__file__).resolve().parent/name, root/name)
+        shutil.copytree(source / name, root / name)
     analyze(root)

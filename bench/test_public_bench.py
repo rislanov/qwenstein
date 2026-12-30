@@ -50,6 +50,20 @@ class PublicBench(unittest.TestCase):
         self.assertEqual((folder / "noise.csv").read_bytes(), (result / "noise.csv").read_bytes())
         self.assertIn("262144,cold,wall_s,4,", (result / "noise.csv").read_text(encoding="utf-8"))
 
+        current = self.out / "current"
+        subprocess.run([sys.executable, "-I", "-B", folder / "noise.py", current, "--current"], check=True)
+        self.assertEqual((folder / "current/noise.csv").read_bytes(), (current / "noise.csv").read_bytes())
+        lines = (current / "noise.csv").read_text(encoding="utf8").splitlines()[1:]
+        self.assertEqual(len(lines), 48)
+        self.assertTrue(all(line.split(",")[3] == "6" and "n/a" not in line for line in lines))
+
+        quality = json.loads((folder / "current/quality.json").read_bytes())
+        manifest = json.loads((current / "1a/manifest.json").read_bytes())
+        for key in ("source", "profile_sha256", "gguf_sha256", "executable_sha256", "runtime_sha256"):
+            self.assertEqual(quality[key], manifest[key])
+        self.assertEqual(quality["control"], quality["kld"])
+        self.assertEqual(quality["kld"]["count"], 43776)
+        self.assertEqual(len({g["gate"] for g in quality["regression"] if g["pass"]}), 8)
         from aa import noise
         path = result / "1a" / "attempts.jsonl"
         other = result / "1b" / "attempts.jsonl"

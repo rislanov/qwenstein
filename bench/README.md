@@ -36,7 +36,17 @@ The CSV records the cache source. A warm turn requires a passing cold turn. The 
 
 Only share the reviewed `public` folder. Keep sibling logs and HTTP captures private. `manifest.json` pins inputs and settings, `attempts.jsonl` records outcomes, and `report` regenerates `attempts.csv` and `summary.md`. A nonzero exit flags exceptions including incomplete runs. Inspect all rows before comparing placements. Collect A/A noise on hardware separately. [Paired checks](../tests/performance/README.md) and [KLD](../tests/quality/kld/README.md) remain required for qualification.
 
-### Reference A/A sample
+### Complete A/A calibration
+
+Regenerate the [new results](aa/current/noise.csv) offline. The [schedule](aa/current/schedule.json) fixes the measured revision, order AB, BA, AB, exclusions and statistic. Use the full command above with `--repeats 1` in six fresh directories. All 90 rows passed, including 18 separate cancellation retries. The maximum symmetric difference in cold decode throughput was 0.10%, 0.66% and 3.75% at 4K, 128K and 256K. Three pairs give a descriptive range only.
+
+The earlier 256K failure hit the CPU job deadline twice during a burst of slow jobs. The underlying stall remains unexplained. Neither the server deadline nor the 1800 s request limit changed. Check `cpu_timeouts`, `prefill_retries` and `interrupted_prefill_retries` for terminal and recovered attempts. Treat a warm turn with one or two samples at 500 ms as a snapshot. No samples means no peak. The [quality record](aa/current/quality.json) ties separate KLD and regression runs to this binary and inputs. The offline report cannot authenticate private evidence and leaves qualification unverified.
+
+~~~sh
+python -I -B bench/aa/noise.py ../completeAA --current
+~~~
+
+### Earlier A/A sample
 
 Rebuild the [six public bundles](aa/noise.csv) offline in a fresh output directory. The command writes one CSV and Markdown report per half and a combined `noise.csv`.
 

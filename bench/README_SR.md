@@ -36,7 +36,17 @@ CSV beleži izvor keša. Topli zahtev zahteva uspešan hladni zahtev. Izveštaj 
 
 Delite samo pregledani direktorijum `public`. Susedni dnevnici i HTTP zapisi ostaju lokalni. `manifest.json` čuva ulaze i podešavanja, `attempts.jsonl` ishode pokušaja, a `report` ponovo pravi `attempts.csv` i `summary.md`. Izlazni kod različit od nule označava greške, uključujući nepotpuna merenja. Pre poređenja proverite raspored u svim redovima. Šum A/A izmerite zasebno na hardveru. Za kvalifikaciju su potrebne [uparene provere](../tests/performance/README_SR.md) i [KLD](../tests/quality/kld/README_SR.md).
 
-### Primer serije A/A
+### Potpuna kalibracija A/A
+
+Obnovite [nove rezultate](aa/current/noise.csv) bez GPU-a. [Raspored](aa/current/schedule.json) određuje reviziju, redosled AB, BA, AB, izuzetke i način računanja. Za prikupljanje pokrenite punu komandu iznad sa `--repeats 1` u šest novih direktorijuma. Svih 90 zapisa prošlo je proveru, uključujući 18 zasebnih ponavljanja posle otkazivanja. Najveće simetrično odstupanje brzine dekodiranja sa praznim kešom bilo je 0,10%, 0,66% i 3,75% za 4K, 128K i 256K. Tri para daju samo opisnu procenu.
+
+U prethodnoj seriji na 256K nekoliko CPU zadataka se usporilo i interni rok je dva puta prekoračen. Uzrok zastoja ostaje nepoznat. Rokovi zadatka i zahteva (1800 s) ostali su isti. Za neuspele zahteve i oporavak proverite `cpu_timeouts`, `prefill_retries` i `interrupted_prefill_retries`. Jedan ili dva uzorka memorije na 500 ms pri nastavku mogu propustiti maksimum. Bez uzoraka maksimum je nepoznat. [Pregled kvaliteta](aa/current/quality.json) povezuje zasebne KLD i regresione provere sa izvršnom datotekom i ulazima. Izveštaj bez GPU-a ne može da potvrdi privatne dokaze pa kvalifikacija ostaje nepotvrđena.
+
+~~~sh
+python -I -B bench/aa/noise.py ../completeAA --current
+~~~
+
+### Prethodna serija A/A
 
 Obnovite izveštaje iz [šest javnih skupova podataka](aa/noise.csv) bez GPU-a. Komanda u novom direktorijumu pravi CSV i Markdown za svaku polovinu para i zbirnu tabelu `noise.csv`.
 

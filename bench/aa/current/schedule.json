@@ -1,0 +1,15 @@
+{
+  "source":"13a31a08cdd1682ea1c6d93b46eab73e1dbc674a",
+  "protocol":"single-engine A/A",
+  "order":["1a","1b","2b","2a","3a","3b"],
+  "capacities":[4096,131072,262144],
+  "warmup":"one excluded cold and warm per capacity per half",
+  "measured":"one cold and one warm per capacity per half, fresh server per sequence",
+  "retry":"separate fresh server disconnect and retry, excluded",
+  "timeout_s":1800,
+  "interval_s":0.5,
+  "inclusion":"require both warmups and measured sequences without prefill recovery and matching policy, placement, cache, tokens, steps, outputs and manifest",
+  "failures":"retain all attempts; no substitutions or optional stopping; exclude whole affected pair per depth",
+  "statistics":"median and range across compatible halves; B/A per pair; max(max(B/A,A/B)-1) only if all three complete; missing peaks remain unavailable",
+  "scope":"descriptive calibration only; no performance verdict"
+}

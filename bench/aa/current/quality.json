@@ -1,0 +1,82 @@
+{
+  "source": "13a31a08cdd1682ea1c6d93b46eab73e1dbc674a",
+  "profile_sha256": "a244d2c4e4bcd7a1644f62aec4b694fbb56b3569c0b768e3c512c6bd98847687",
+  "gguf_sha256": [
+    "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
+    "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+  ],
+  "executable_sha256": "fe117a741a4f269839b035a0d8b8eab500a342df56a3547402295bd37a64672c",
+  "runtime_sha256": {
+    "qwenstein_backend.dll": "4babe484f1d2cc5803f5fe927367d3d90f48df5a525149d66b114e1165427c24",
+    "qwenstein_ggml.dll": "cbf845bd7156bf98e9727e280fa6b7f060f15ed3c802ff1541437700c1fdf8a9",
+    "cudart64_13.dll": "352ba4ebe61e9a3b171f357a3daf5dd15b6af4a9857673ff893bd6fd2964c075"
+  },
+  "build_sha256": "2cbf1835dec4787dfeadba5272ab2bcb77cce494979655872df62335c6b8e5ef",
+  "control_source": "e24d63d6d590f87b2bc04df381485c30a1751037",
+  "control_receipt_sha256": "b8e92921b4a56438689a489d17ba1df3e0cd15ea03f1758b23fd4df212cdab0b",
+  "kld_receipt_sha256": "039424b3bfb5f0fc590ed824534c97f8bb338ffe99eb777771b403f8e38e0b3f",
+  "kld_inputs_sha256": "5898e613e579782384885bec4a99297dc8583b7d30f94fb29fa67307096ffb47",
+  "kld": {
+    "count": 43776,
+    "mean": 0.06580164420366465,
+    "p99": 1.2618853705847122,
+    "p999": 4.164252193369518,
+    "top1": 0.9411321271929824
+  },
+  "control": {
+    "count": 43776,
+    "mean": 0.06580164420366465,
+    "p99": 1.2618853705847122,
+    "p999": 4.164252193369518,
+    "top1": 0.9411321271929824
+  },
+  "regression": [
+    {
+      "gate": "fixed-131072",
+      "pass": true,
+      "result": "b7327d7cdef4d5d12c5c0eb84e29e6fc2b0c3250c7e1a12eda22456727a9b646"
+    },
+    {
+      "gate": "fixed-262144",
+      "pass": true,
+      "result": "0ecad5855ca71c8839827db07e97df9f1f95d02e89577d119b2eeb3a65c48b06"
+    },
+    {
+      "gate": "quick-4096",
+      "pass": true,
+      "result": "8c7a45d299b50102aeb734e05be27d875fc8ed15379b4e04994fe14fb5b99bee"
+    },
+    {
+      "gate": "fixed-65536",
+      "pass": true,
+      "result": "cf6bc15e30fcd6a5f6cf0d73ccdde90ebcb02ff6d67f921d3216b5f19a2d43ca"
+    },
+    {
+      "gate": "g9-short",
+      "pass": true,
+      "result": true
+    },
+    {
+      "gate": "headerless-and-switch",
+      "pass": true,
+      "result": true
+    },
+    {
+      "gate": "disk-restart",
+      "pass": true,
+      "result": true
+    },
+    {
+      "gate": "gpu-window",
+      "pass": true,
+      "elapsed_s": 971.7810000000172
+    }
+  ],
+  "regression_reference_sha256": "e2bf867df7cc300cf28f59e1b8a186f29438787913b27e14b49654b94ecfedd5",
+  "tapes_sha256": {
+    "65536": "bd448c91367bc38f7a984936f97ff9799ff6d970eac9df7f25e53895f7dfffb8",
+    "131072": "9fa9779a6457f6f5e82fd3f7d4b00fd760756be0212fd06a97da5eb3437b7165",
+    "262144": "ce0c6d325f47e88184d955d03f62809cceb0accd71d7cc1a2f25df6ea3fed597"
+  },
+  "paired": "unverified"
+}
