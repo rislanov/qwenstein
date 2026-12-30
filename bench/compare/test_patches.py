@@ -15,6 +15,46 @@ class PatchTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name).resolve()
 
+
+    def test_prefix_proof(self):
+        import patch_evidence as evidence
+        turns = [dict(done=True, status=200, finish_reason='tool_calls', prompt_tokens=p,
+                      cached_tokens=c, completion_tokens=3) for p,c in [(10,0),(16,12)]]
+        log = self.out / 'server.log'
+        log.write_text('selected slot by LRU, n_tokens = 0\nselected slot by LCP similarity\n' +
+                       ''.join(f'id 0 | task {i} | new prompt, task.n_tokens = {n}\n'
+                               f'id 0 | task {i} | stop processing: n_tokens = {n+2}, truncated = 0\n'
+                               for i,n in enumerate((10,16))))
+        self.assertEqual(evidence.usage('llama.cpp', turns, log)[1]['evaluated'], 18)
+        for change in (dict(cached_tokens=11), dict(finish_reason=None), dict(replayed_tokens=1)):
+            self.assertIsNone(evidence.usage('llama.cpp', [turns[0], turns[1] | change], log))
+
+    def test_patch_binding(self):
+        import patch_evidence as evidence
+        _, files, _ = live.fixture('multi', 131072)
+        project = self.out / 'private/1/scratch/project'
+        project.mkdir(parents=True)
+        for name, text in files.items():
+            (project / name).write_bytes(text.encode())
+        (project / 'private.txt').write_text('never export')
+        row = dict(id=1, outcome='solved', cause='verified', task='multi', capacity=131072,
+                   usage=None, prompt_tokens=None, cached_tokens=None, replayed_tokens=None,
+                   **evidence.binding(evidence.file_set(files)))
+        (self.out / 'attempts.jsonl').write_text(json.dumps(row))
+        evidence.export(self.out)
+        self.assertEqual(evidence.regrade(self.out), 1)
+        path = self.out / 'candidates.json'
+        self.assertEqual(json.loads(path.read_bytes()), [dict(id=1, files=files)])
+        path.write_text('[]')
+        with self.assertRaises(ValueError):
+            evidence.regrade(self.out)
+        (project / 'remaining.py').write_bytes(b'')
+        with self.assertRaises(ValueError):
+            evidence.export(self.out)
+        row['files_sha256']['remaining.py'] = '0' * 64
+        with self.assertRaises(ValueError):
+            evidence.validate(row)
+
     def test_two_files_and_hidden_cases(self):
         files, solution, hidden = live.fixture('multi', 131072)
         project = self.out / 'project'

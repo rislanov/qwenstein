@@ -13,6 +13,7 @@ from time import monotonic, perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clients
+import patch_evidence as evidence
 import engines
 import live
 import replay
@@ -65,7 +66,9 @@ def registration(config):
         raise ValueError('provide an absolute OpenCode path')
     source = {f: engines.digest(Path(__file__).with_name(f)) for f in SOURCES}
     source['profile'] = engines.digest(engines.ROOT / 'profiles/default.qprof')
-    return dict(schema=1, mode='live', source=source, repeats=repeats, config_sha256=fingerprint(config),
+    isolated = binary.resolve() == evidence.LAUNCHER
+    extra = dict(isolation=evidence.isolation()) if isolated else {}
+    return dict(schema=2 if isolated else 1, **extra, mode='live', source=source, repeats=repeats, config_sha256=fingerprint(config),
                 opencode_sha256=engines.digest(binary), executable_sha256=hashes, dll_sha256=libraries,
                 gguf_sha256=[engines.digest(p) for p in shards], **LIMITS,
                 jobs=schedule(repeats, ARMS))
@@ -168,13 +171,17 @@ def report(out):
     if manifest['mode'] == 'live':
         validate_live(manifest)
     jobs = manifest['jobs']
-    if (manifest['mode'] not in ('synthetic', 'live') or manifest['schema'] != 1 or
+    if (manifest['mode'] not in ('synthetic', 'live') or manifest['schema'] not in (1, 2) or
             type(manifest['repeats']) is not int or not 1 <= manifest['repeats'] <= 100 or
             jobs != schedule(manifest['repeats'], arms)):
         raise ValueError('invalid registration')
     rows = [json.loads(line) for line in (out / 'attempts.jsonl').read_text(encoding='utf-8').splitlines()]
     digest = fingerprint(manifest)
     fields = set(measure({}, 0)) | set(jobs[0]) | {'manifest_sha256'}
+    if manifest['schema'] == 2:
+        if manifest.get('isolation') != evidence.isolation() or manifest['mode'] != 'live':
+            raise ValueError('unknown isolation setup')
+        fields.update(('files_sha256', 'patch_sha256', 'usage'))
     for i, row in enumerate(rows):
         if (i >= len(jobs) or set(row) != fields or row['manifest_sha256'] != digest or
                 not jobs[i].items() <= row.items() or row['outcome'] not in OUTCOMES or
@@ -187,6 +194,8 @@ def report(out):
             val = row[key]
             if val is not None and (type(val) is not int or val < 0):
                 raise ValueError('invalid counter')
+        if manifest['schema'] == 2:
+            evidence.validate(row)
         times = row['post_tool_ttft_s']
         if not isinstance(times, list) or any(t is not None and (
                 type(t) not in (int, float) or not math.isfinite(t) or t < 0) for t in times):
@@ -204,7 +213,11 @@ def report(out):
     else:
         for arm in arms:
             lines.extend([f'## {arm}', '', '| Metric | Value |', '|---|---:|'])
-            for key, value in summary([r for r in rows if r['engine'] == arm]).items():
+            selected = [r for r in rows if r['engine'] == arm]
+            metrics = summary(selected)
+            if manifest['schema'] == 2:
+                metrics.update(evidence.totals(selected))
+            for key, value in metrics.items():
                 lines.append(f"| {key} | {value if value is not None else 'undefined'} |")
             lines.append('')
     columns = ['id', 'engine', 'task', 'capacity', 'outcome', 'cause', 'max_prompt_tokens', 'elapsed_s', 'generated_tokens',
@@ -267,7 +280,13 @@ def attempt(config, manifest, job, folder):
         stop = True
     elapsed = perf_counter() - start
     clients.dump(folder / 'result.json', result)
-    return measure(result, elapsed), stop or result.get('interrupted') or result.get('cleanup_error')
+    metrics = measure(result, elapsed)
+    if manifest['schema'] == 2:
+        proof = evidence.usage(arm, result.get('turns'), folder / 'server.log')
+        metrics.update(usage=proof, replayed_tokens=None, **evidence.binding(result.get('files_sha256')))
+        if proof is not None:
+            metrics['replayed_tokens'] = 0
+    return metrics, stop or result.get('interrupted') or result.get('cleanup_error')
 
 
 def run(config, out):
@@ -327,14 +346,22 @@ def cancel_retry(port, capacity, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('register', 'run', 'report', 'demo', 'cancel', 'preflight'))
+    parser.add_argument('mode', choices=('register', 'run', 'report', 'demo', 'cancel', 'preflight', 'export', 'regrade'))
     parser.add_argument('out', type=Path)
     parser.add_argument('--config', type=Path)
     parser.add_argument('--port', type=int)
     parser.add_argument('--capacity', type=int, choices=(131072, 262144), default=131072)
     args = parser.parse_args()
-    if args.mode != 'report' and args.out.resolve().is_relative_to(engines.ROOT):
+    if args.mode not in ('report', 'regrade') and args.out.resolve().is_relative_to(engines.ROOT):
         parser.error('choose a fresh output directory outside the checkout')
+    if args.mode in ('export', 'regrade'):
+        report(args.out)
+        if read(args.out / 'manifest.json')['schema'] != 2:
+            parser.error('requires an isolated series with file digests')
+        if args.mode == 'export':
+            evidence.export(args.out)
+        print('Grades reproduced:', evidence.regrade(args.out))
+        return
     if args.mode == 'cancel':
         if not args.port or not 0 < args.port <= 65535:
             parser.error('provide the local server --port')
@@ -362,6 +389,8 @@ def main():
     elif args.mode == 'run':
         completed = run(read(args.config), args.out)
     (args.out / 'summary.md').write_text(report(args.out), encoding='utf-8', newline='\n')
+    if args.mode == 'run' and read(args.out / 'manifest.json')['schema'] == 2:
+        evidence.export(args.out)
     if not completed:
         raise SystemExit('Run stopped after interruption or cleanup failure. Inspect the private output directory.')
 

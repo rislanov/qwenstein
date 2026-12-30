@@ -53,6 +53,8 @@ bench/compare/test_live.py,test_live.LiveTests.test_wire_history_and_identity,0,
 bench/compare/test_live.py,test_live.LiveTests.test_no_client_before_deadline,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_missing_opencode,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_client_roundtrip_and_test_integrity,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_patch_binding,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_prefix_proof,0,local,pass,ordinary
 bench/compare/test_patches.py,test_patches.PatchTests.test_two_files_and_hidden_cases,0,local,pass,ordinary
 bench/compare/test_patches.py,test_patches.PatchTests.test_cost_and_privacy,0,local,pass,ordinary
 bench/compare/test_patches.py,test_patches.PatchTests.test_demo_reproducible_and_ordered,0,local,pass,ordinary

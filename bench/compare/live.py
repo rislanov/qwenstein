@@ -89,7 +89,7 @@ def fixture(task, capacity):
     size, reserve, sentinel = params(capacity) if task == 'repo' else (16, 0, 0)
     docs = ('Return allocated page count for integer token demand and nonnegative free pages. '
             'Never allocate negative pages. Nonpositive demand defaults to zero. '
-            + ('Apply the allocator rules from the supplied archive.' if task == 'repo'
+            + ('Apply the allocator rules from the supplied archive. The archive is inline. Its labels are not files.' if task == 'repo'
                else 'Round demand up to whole 16-token pages and cap at available free pages.'))
     signature = 'def blocks(tokens, free):\n'
     buggy = 'tokens // 16' if task != 'log' else '(tokens + 16) // 16'
@@ -351,7 +351,13 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
                       'Keep a single Python function with comparisons, +/- , // and min/max only.')
             if task == 'multi':
                 prompt = prompt.replace('single Python function', 'single Python function per file')
-            command = [str(executable), *flags, '--', prompt]
+            if task == 'repo':
+                prompt += (' The archive above is inline. Its labels are not files. '
+                           'Only read solution.py and README.txt. Do not search for other files.')
+            if executable.resolve() == Path(__file__).resolve().parent / 'wsl/bridge.py':
+                command = [sys.executable, '-I', '-B', str(executable), *flags, '--', prompt]
+            else:
+                command = [str(executable), *flags, '--', prompt]
             result['command'] = command
             started = monotonic()
             # A redirected file avoids a synchronous Windows pipe write blocking past deadline.
@@ -426,6 +432,7 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
             source = (project / name).read_text(encoding='utf-8')
             diff = unified_diff(files[name].splitlines(True), source.splitlines(True), 'before', 'after')
             (out / Path(name).with_suffix('.diff')).write_text(''.join(diff), encoding='utf-8')
+        result['files_sha256'] = {name: clients.digest((project / name).read_bytes()) for name in editable(task)}
         start = monotonic()
         with (out / 'external.log').open('xb') as log:
             proc = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', hidden], cwd=project,
