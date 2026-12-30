@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 from threading import Timer
-from time import monotonic
+from time import monotonic, perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clients
@@ -71,6 +71,11 @@ def registration(config):
                 jobs=schedule(repeats, ARMS))
 
 
+CAUSES = {'solved': ('verified',), 'failed': ('grading', 'workflow'), 'timed_out': ('timeout',),
+          'interrupted': ('interrupt', 'permission', 'budget'),
+          'unscored': ('client', 'transport', 'startup', 'usage', 'unknown')}
+
+
 def measure(result, elapsed):
     # Keep reasons, CLI output, request bodies and the agent's files private.
     turns = result.get('turns', [])
@@ -82,24 +87,38 @@ def measure(result, elapsed):
     generated = total('completion_tokens')
     actions = result.get('events', {}).get('actions')
     reason = result.get('reason', '')
-    outcome = 'unscored'
-    if not result.get('mock'):
-        if result.get('timeout') or reason in ('deadline exceeded', 'client deadline exceeded', 'command timeout'):
-            outcome = 'timed_out'
-        elif result.get('interrupted'):
-            outcome = 'interrupted'
-        elif (result.get('status') == 'PASS' and result.get('external_test_exit') == 0
-              and generated and all(t['completion_tokens'] > 0 for t in turns)
-              and any(t.get('post_tool') for t in turns[1:])):
-            outcome = 'solved'
-        elif reason in ('incorrect solution', 'missing verified edit and passing test', 'tool limit exceeded',
-                        'missing source read or failing test before edit', 'protected test or project changed',
-                        'completion limit exceeded', 'no tool result returned to model', 'agent limit exceeded',
-                        'unexpected command', 'unexpected tool or missing check receipt'):
-            outcome = 'failed'
+    outcome, cause = 'unscored', 'unknown'
+    if result.get('mock'):
+        cause = 'synthetic'
+    elif result.get('timeout') or reason in ('deadline exceeded', 'client deadline exceeded', 'command timeout'):
+        outcome, cause = 'timed_out', 'timeout'
+    elif result.get('interrupted'):
+        outcome, cause = 'interrupted', 'interrupt'
+    elif reason in ('agent limit exceeded', 'tool limit exceeded', 'completion limit exceeded'):
+        outcome, cause = 'interrupted', 'budget'
+    elif result.get('status') == 'PASS' and result.get('external_test_exit') == 0:
+        if (generated and all(t['completion_tokens'] > 0 for t in turns)
+                and any(t.get('post_tool') for t in turns[1:])):
+            outcome, cause = 'solved', 'verified'
+        else:
+            cause = 'usage'
+    elif reason == 'incorrect solution':
+        outcome, cause = 'failed', 'grading'
+    elif any(a.get('denied') for a in actions or []):
+        outcome, cause = 'interrupted', 'permission'
+    elif reason in ('missing verified edit and passing test', 'missing source read or failing test before edit',
+                    'protected test or project changed', 'no tool result returned to model', 'unexpected command'):
+        outcome, cause = 'failed', 'workflow'
+    elif result.get('startup'):
+        cause = 'startup'
+    elif any(t.get('error') or t.get('invalid') or t.get('unsupported') for t in turns):
+        cause = 'transport'
+    elif reason:
+        cause = 'client'
+    peak = max((t['prompt_tokens'] for t in turns), default=None) if total('prompt_tokens') is not None else None
     prompt, cached = total('prompt_tokens'), total('cached_tokens')
     uncached = prompt - cached if None not in (prompt, cached) and cached <= prompt else None
-    return dict(outcome=outcome, elapsed_s=elapsed, requests=len(turns), generated_tokens=generated,
+    return dict(outcome=outcome, cause=cause, max_prompt_tokens=peak, elapsed_s=elapsed, requests=len(turns), generated_tokens=generated,
                 replayed_tokens=total('replayed_tokens'), prompt_tokens=prompt, cached_tokens=cached,
                 uncached_tokens=uncached,
                 tool_errors=None if actions is None else sum(a['status'] == 'error' for a in actions),
@@ -159,10 +178,11 @@ def report(out):
     for i, row in enumerate(rows):
         if (i >= len(jobs) or set(row) != fields or row['manifest_sha256'] != digest or
                 not jobs[i].items() <= row.items() or row['outcome'] not in OUTCOMES or
+                row['cause'] not in (CAUSES[row['outcome']] if manifest['mode'] == 'live' else ('synthetic',)) or
                 type(row['elapsed_s']) not in (int, float) or
                 not math.isfinite(row['elapsed_s']) or row['elapsed_s'] <= 0):
             raise ValueError('invalid attempt or out of order')
-        for key in ('requests', 'tool_errors', 'generated_tokens', 'replayed_tokens',
+        for key in ('requests', 'max_prompt_tokens', 'tool_errors', 'generated_tokens', 'replayed_tokens',
                     'prompt_tokens', 'cached_tokens', 'uncached_tokens'):
             val = row[key]
             if val is not None and (type(val) is not int or val < 0):
@@ -187,7 +207,7 @@ def report(out):
             for key, value in summary([r for r in rows if r['engine'] == arm]).items():
                 lines.append(f"| {key} | {value if value is not None else 'undefined'} |")
             lines.append('')
-    columns = ['id', 'engine', 'task', 'capacity', 'outcome', 'elapsed_s', 'generated_tokens',
+    columns = ['id', 'engine', 'task', 'capacity', 'outcome', 'cause', 'max_prompt_tokens', 'elapsed_s', 'generated_tokens',
                'prompt_tokens', 'cached_tokens', 'uncached_tokens', 'replayed_tokens', 'tool_errors', 'post_tool_ttft_s']
     lines.extend(['| ' + ' | '.join(columns) + ' |', '|' + '---|' * len(columns)])
     for row in rows:
@@ -217,7 +237,7 @@ def demo(out):
                     if (proc.returncode != int(not passing) or
                             proc.stdout.splitlines()[-1:] != ([b'PASS'] if passing else [b'FAIL'])):
                         raise ValueError('oracle control failed')
-            emit(stream, manifest, job, measure({}, 1) | dict(outcome='solved' if passing else 'failed'))
+            emit(stream, manifest, job, measure(dict(mock=True), 1) | dict(outcome='solved' if passing else 'failed'))
 
 
 def attempt(config, manifest, job, folder):
@@ -229,7 +249,7 @@ def attempt(config, manifest, job, folder):
     if arm == 'qwenstein':
         server['cwd'] = str(engines.ROOT)
     archive = history(capacity) if job['task'] == 'repo' else None
-    start = monotonic()
+    start = perf_counter()
     result = None
     stop = False
     try:
@@ -241,11 +261,11 @@ def attempt(config, manifest, job, folder):
         if result is not None:
             stop = True  # Teardown failed. Preserve grading and do not launch another engine.
         else:
-            result = dict(timeout=isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)))
+            result = dict(startup=True, timeout=isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)))
     except KeyboardInterrupt:
         result = result or dict(interrupted=True)
         stop = True
-    elapsed = monotonic() - start
+    elapsed = perf_counter() - start
     clients.dump(folder / 'result.json', result)
     return measure(result, elapsed), stop or result.get('interrupted') or result.get('cleanup_error')
 

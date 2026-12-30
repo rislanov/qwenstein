@@ -74,6 +74,7 @@ def summarize_cli(path):
     events = jsonlines(path)
     actions = [{"name": event["part"]["tool"], "status": event["part"]["state"]["status"],
                 "input": event["part"]["state"].get("input"),
+                "denied": str(event["part"]["state"].get("error", "")).startswith("Permission denied:"),
                 "timing": event["part"]["state"].get("time")}
                for event in events if event["type"] == "tool_use"]
     answers = [event["part"]["text"] for event in events if event["type"] == "text"]

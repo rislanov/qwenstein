@@ -59,7 +59,19 @@ class PatchTests(unittest.TestCase):
         self.assertEqual(solved['generated_tokens'], 4)
         self.assertEqual(solved['uncached_tokens'], 34)
         limited = record | dict(status='FAIL', reason='agent limit exceeded')
-        self.assertEqual(patches.measure(limited, 10)['outcome'], 'failed')
+        budget = patches.measure(limited, 10)
+        self.assertEqual((budget['outcome'], budget['cause']), ('interrupted', 'budget'))
+        self.assertEqual(solved['max_prompt_tokens'], 24)
+        cli = self.out / 'client.jsonl'
+        state = dict(status='error', error='Permission denied: read', input=dict(path='PRIVATE'))
+        cli.write_text(json.dumps(dict(type='tool_use', part=dict(tool='read', state=state))))
+        events = live.clients.summarize_cli(cli)
+        denied = patches.measure(record | dict(status='FAIL', reason='unexpected tool or missing check receipt',
+                                               events=events), 2)
+        self.assertEqual((denied['outcome'], denied['cause'], denied['tool_errors']), ('interrupted', 'permission', 1))
+        self.assertNotIn('PRIVATE', json.dumps(denied))
+        self.assertEqual(patches.measure(record | dict(status='FAIL', reason='unexpected tool or missing check receipt'),
+                                         2)['outcome'], 'unscored')
         self.assertIsNone(solved['replayed_tokens'])
         self.assertEqual(solved['post_tool_ttft_s'], [0.2])
         self.assertEqual(solved['tool_errors'], 1)
@@ -161,9 +173,10 @@ class PatchTests(unittest.TestCase):
         self.assertNotIn('private message', json.dumps(rows))
         self.assertIn('Incomplete', patches.report(self.out))
 
-        valid = patches.measure({}, 1) | dict(outcome='solved', requests=2, generated_tokens=50,
+        valid = patches.measure({}, 1) | dict(outcome='solved', cause='verified', requests=2, generated_tokens=50,
                                               post_tool_ttft_s=[0.1], tool_errors=0)
-        for frozen, metrics in [(manifest, valid | dict(requests=0)), (manifest, valid | dict(generated_tokens=None)),
+        for frozen, metrics in [(manifest, valid | dict(cause='startup')),
+                                (manifest, valid | dict(requests=0)), (manifest, valid | dict(generated_tokens=None)),
                                 (manifest, valid | dict(generated_tokens=8193)), (manifest, valid | dict(requests=17)),
                                 (manifest, valid | dict(post_tool_ttft_s=[])),
                                 (manifest | dict(executable_sha256={}), valid), (manifest | dict(gguf_sha256=[]), valid)]:
@@ -214,12 +227,19 @@ class PatchTests(unittest.TestCase):
                 urlopen(f'http://127.0.0.1:{port}/v1/chat/completions', json.dumps(body).encode(), timeout=3)
             raised.exception.close()
         self.assertIn('include_usage', turns[0]['invalid'])
+        body.update(temperature=1, stream_options=dict(include_usage=True), chat_template_kwargs=dict(enable_thinking=False))
+        with live.recorder(self.out, None, monotonic()+5, None, None, 'task') as (port, turns):
+            with self.assertRaises(HTTPError) as raised:
+                urlopen(f'http://127.0.0.1:{port}/v1/chat/completions', json.dumps(body).encode(), timeout=3)
+            raised.exception.close()
+        self.assertIn('sampling', turns[0]['invalid'])
 
     def test_remaining_budget_forwarded(self):
         from time import monotonic
         from urllib.request import urlopen
         body = dict(model='qwen4-local', stream=True, stream_options=dict(include_usage=True),
                     tools=[{}], messages=[dict(role='user', content='task')])
+        body.update(temperature=0, chat_template_kwargs=dict(enable_thinking=False))
         upstream = self.out / 'upstream'
         upstream.mkdir()
         deadline = monotonic()+10

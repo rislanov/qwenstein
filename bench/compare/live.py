@@ -5,6 +5,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -115,7 +116,8 @@ def fixture(task, capacity):
     checked += 'except (Exception, SystemExit) as exc:\n    print(exc)\n    passed = False\n'
     return ({'solution.py': initial, 'README.txt': docs,
              'check.py': log + checked + RECEIPT},
-            correct, CHECK.replace('CASES', repr(hidden)) + 'sys.exit(int(not passed))')
+            correct, setup + 'passed = False\ntry:\n' + indent('tree = '+test.replace('CASES', repr(hidden)), '    ')
+            + 'except (Exception, SystemExit):\n    print("FAIL")\n    passed = False\nsys.exit(int(not passed))')
 
 
 def mock_lines():
@@ -172,6 +174,11 @@ def recorder(out, upstream, deadline, history, expected, task_marker=None):
                     row['invalid'] = 'first request differs from registration'
                 if task_marker and (body.get('stream_options') or {}).get('include_usage') is not True:
                     row['invalid'] = 'expected stream_options.include_usage'
+                elif task_marker and (type(body.get('temperature')) not in (int, float)
+                                      or body['temperature'] != 0
+                                      or (body.get('chat_template_kwargs') or {}).get('enable_thinking') is not False
+                                      or body.get('reasoning_effort') not in (None, 'off', 'none')):
+                    row['invalid'] = 'unexpected sampling or thinking settings'
                 limits = [k for k in ('max_tokens', 'max_completion_tokens') if k in body]
                 if task_marker and any(type(body[k]) is not int or body[k] < 1 for k in limits):
                     row['invalid'] = 'invalid generation limit'
@@ -349,7 +356,7 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
             with (stdin.open('rb') as source, (out / 'client.jsonl').open('xb') as stdout,
                   (out / 'client.stderr').open('xb') as stderr):
                 child = subprocess.Popen(command, cwd=project, env=env, stdin=source,
-                                         stdout=stdout, stderr=stderr)
+                                         stdout=stdout, stderr=stderr, start_new_session=os.name != 'nt')
                 try:
                     child.wait(timeout=max(0, deadline-monotonic()-(3 if port else 0)))
                 except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
@@ -357,6 +364,8 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
                         if os.name == 'nt':
                             subprocess.run(['taskkill', '/pid', str(child.pid), '/T', '/F'],
                                            capture_output=True, timeout=5, check=True)
+                        else:
+                            os.killpg(child.pid, signal.SIGKILL)
                     except (OSError, subprocess.SubprocessError):
                         result['cleanup_error'] = True
                     try:
@@ -370,6 +379,11 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
                     return finish('FAIL', 'client deadline exceeded')
                 finally:
                     result.update(exit=child.returncode, client_elapsed_s=monotonic()-started)
+                    try:
+                        result['events'] = clients.summarize_cli(out / 'client.jsonl')
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                        # A killed client may have left an incomplete JSON line.
+                        result['invalid_events'] = True
         for row in turns:
             if row.get('unsupported'):
                 return finish('UNSUPPORTED', row['unsupported'])
@@ -391,14 +405,15 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
         if (any((t['completion_tokens'] or 0) > 4096 for t in turns)
             or sum(t['completion_tokens'] or 0 for t in turns) > 8192):
             return finish('FAIL', 'completion limit exceeded')
-        events = clients.summarize_cli(out / 'client.jsonl')
+        if result.get('invalid_events'):
+            return finish('INVALID', 'invalid client events')
+        events = result['events']
         calls = [call['function']['name'] for t in turns for call in t['tool_calls']]
         if sorted(calls) != sorted(a['name'] for a in events['actions']):
             return finish('FAIL', 'model calls and client actions differ')
         if events['compaction_events']:
             return finish('INVALID', 'client compacted history')
         checks = clients.jsonlines(scratch / 'checks.jsonl')
-        result['events'] = events
         result['agent_checks'] = checks
         issue = audit(project, snapshot, checks, events['actions'], task)
         if issue:
@@ -415,9 +430,10 @@ def _episode(client, task, port, out, workspace, deadline, capacity, history, ex
         result.update(external_test_exit=proc.returncode, external_elapsed_s=monotonic()-start)
         if monotonic() > deadline:
             return finish('FAIL', 'deadline exceeded')
-        if proc.returncode == 1:
+        marker = (out / 'external.log').read_bytes().splitlines()[-1:]
+        if proc.returncode == 1 and marker == [b'FAIL']:
             return finish('FAIL', 'incorrect solution')
-        if proc.returncode:
+        if proc.returncode or marker != [b'PASS']:
             return finish('FAIL', 'external test failed or timed out')
         return finish('PASS', 'verified repair')
     except KeyboardInterrupt:

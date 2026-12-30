@@ -29,6 +29,8 @@ class LiveTests(unittest.TestCase):
                 for args in (['check.py'], ['-c', hidden]):
                     proc = subprocess.run([sys.executable, '-B', *args], cwd=project, capture_output=True)
                     self.assertEqual(proc.returncode == 0, success, proc.stdout)
+                    if args[0] == '-c':
+                        self.assertEqual(proc.stdout.splitlines()[-1:], [b'PASS' if success else b'FAIL'])
             receipts = live.clients.jsonlines(self.out/'checks.jsonl')
             self.assertEqual([r['passed'] for r in receipts[-4:]], [False, True, False, False])
             if task == 'repo':
@@ -91,7 +93,8 @@ history = sys.stdin.buffer.read().decode()
 messages = [{"role":"user","content":history+sys.argv[-1]}]
 def request():
     data = json.dumps(dict(messages=messages, model='qwen4-local', tools=[dict(type="function",function=dict(name=n)) for n in ("read","shell","edit")],
-                          stream=True, stream_options=dict(include_usage=True), max_tokens=4096)).encode()
+                          stream=True, stream_options=dict(include_usage=True), temperature=0,
+                          chat_template_kwargs=dict(enable_thinking=False), max_tokens=4096)).encode()
     with urlopen(Request(sys.argv[1], data)) as response:
         response.read()
 def action(tool, args, is_error=False):
