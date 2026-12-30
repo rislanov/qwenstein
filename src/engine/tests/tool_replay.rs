@@ -7,6 +7,47 @@ fn tool_cache_replay() -> io::Result<()> {
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
 
+    // Full-vocabulary KL(matched || single prompt) in f64, without truncation.
+    fn compare_row(a: &[u32], b: &[u32]) -> (f64, f64, bool) {
+        let decode = |x: &u32| f64::from(f32::from_bits(*x));
+        let normalize = |row: &[u32]| {
+            let max = row.iter().map(decode).fold(f64::NEG_INFINITY, f64::max);
+            let log_sum = row
+                .iter()
+                .map(|v| (decode(v) - max).exp())
+                .sum::<f64>()
+                .ln();
+            max + log_sum
+        };
+        let top = |row: &[u32]| {
+            row.iter()
+                .enumerate()
+                .max_by(|(_, x), (_, y)| decode(x).total_cmp(&decode(y)))
+                .map(|(i, v)| (i, decode(v)))
+                .unwrap()
+        };
+        assert_eq!(a.len(), b.len());
+        let x = normalize(a);
+        let y = normalize(b);
+        let kl = a
+            .iter()
+            .zip(b)
+            .map(|(u, v)| {
+                let logp = decode(u) - x;
+                logp.exp() * (logp - (decode(v) - y))
+            })
+            .sum::<f64>();
+        assert!(kl.is_finite());
+        let (i, first) = top(a);
+        let second = a
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, v)| decode(v))
+            .fold(f64::NEG_INFINITY, f64::max);
+        (kl, first - second, i == top(b).0)
+    }
+
     let path = |key| std::path::PathBuf::from(std::env::var_os(key).expect(key));
     let mut model = Model::open(path("QWEN_SHARD1"), path("QWEN_SHARD2"))?;
     let tokenizer = Tokenizer::from_model(&mut model)?;
@@ -141,21 +182,34 @@ fn tool_cache_replay() -> io::Result<()> {
                     let pre = state(s)?;
                     let mut predictions = vec![first];
                     let mut rows = Vec::new();
+                    let mut routes = Vec::new();
+                    // Enable only after prefill. A route log during prompt
+                    // ingestion would replace the batched path with scalar steps.
+                    let mut receipt = ptr::null();
+                    status(
+                        unsafe { ffi::qw_set_route_capture(ctx, 1, &mut receipt) },
+                        "capture decode routes",
+                    )?;
+                    assert!(!receipt.is_null());
                     for i in 0..4 {
                         let input = forced.get(i).copied().unwrap_or(first);
                         let (id, row) = s.step_logits_and_id(input)?;
                         assert!(row.iter().all(|x| x.is_finite()));
                         rows.push(row.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+                        // Each successful step fences writes to this session's
+                        // mapped receipt. Copy it before the next step.
+                        routes.push(unsafe { receipt.cast::<[u8; ROUTE_BYTES]>().read_volatile() });
                         predictions.push(id);
                         first = id;
                     }
                     s.save_checkpoint()?;
-                    Ok((predictions, rows, pre, state(s)?))
+                    Ok((predictions, rows, pre, state(s)?, routes))
                 })
             };
             let clean = run("matched", &[])?;
             let cached = run("cached", &clean.0)?;
             assert_eq!(clean.0, cached.0);
+            assert!(clean.4 == cached.4, "decode routes");
             assert!(clean.1 == cached.1, "logits");
             for (a, b) in [(&clean.2, &cached.2), (&clean.3, &cached.3)] {
                 assert!(a.0 == b.0, "committed IDs");
@@ -167,6 +221,12 @@ fn tool_cache_replay() -> io::Result<()> {
             }
             let cold = run("cold", &clean.0)?;
             assert!(cold.2.0 == clean.2.0 && cold.3.0 == clean.3.0);
+            let comparisons: Vec<_> = clean
+                .1
+                .iter()
+                .zip(&cold.1)
+                .map(|(a, b)| compare_row(a, b))
+                .collect();
             let max_abs = clean
                 .1
                 .iter()
@@ -177,7 +237,10 @@ fn tool_cache_replay() -> io::Result<()> {
             eprintln!(
                 "tool_match {}",
                 json!({"witness":index,"cold_max_abs":max_abs,
-                "cold_top1":cold.0==clean.0,"cold_kv":cold.3.1==clean.3.1,
+                "cold_top1":cold.0==clean.0,"cold_rows":comparisons,"cold_routes":cold.4==clean.4,
+                "cold_first":cold.0[0]==clean.0[0],"cold_prompt_kv":cold.2.1==clean.2.1,
+                "cold_prompt_recurrent":cold.2.2==clean.2.2,"cold_prompt_counts":cold.2.3==clean.2.3,
+                "cold_prompt_adapt":cold.2.4==clean.2.4 && cold.2.5==clean.2.5,"cold_kv":cold.3.1==clean.3.1,
                 "cold_recurrent":cold.3.2==clean.3.2,"cold_counts":cold.3.3==clean.3.3,
                 "cold_adapt":cold.3.4==clean.3.4 && cold.3.5==clean.3.5})
             );
