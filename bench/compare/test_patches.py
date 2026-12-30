@@ -106,6 +106,29 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 patches.report(bundle)
 
+    def test_regrade_sample(self):
+        import patches
+        sample = Path(__file__).with_name('patch-sample')
+        rows = live.clients.jsonlines(sample / 'attempts.jsonl')
+        self.assertEqual(patches.report(sample), (sample / 'summary.md').read_text(encoding='utf-8'))
+        graded = {row['id']: row for row in rows if row['cause'] in ('verified', 'grading')}
+        self.assertEqual(len(graded), 35)
+        for candidate in patches.read(sample / 'candidates.json'):
+            for number in candidate['attempts']:
+                row = graded.pop(number)
+                task = row['task']
+                self.assertEqual(set(candidate['files']), set(live.editable(task)))
+                _, _, hidden = live.fixture(task, row['capacity'])
+                folder = self.out / str(number)
+                folder.mkdir()
+                for name in live.editable(task):
+                    (folder / name).write_bytes(candidate['files'][name].encode())
+                proc = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', hidden],
+                                      cwd=folder, capture_output=True, timeout=15)
+                expected = (0, [b'PASS']) if row['outcome'] == 'solved' else (1, [b'FAIL'])
+                self.assertEqual((proc.returncode, proc.stdout.splitlines()[-1:]), expected, number)
+        self.assertFalse(graded)
+
     def test_cancel_retries_identical_body(self):
         import patches
         from http.server import BaseHTTPRequestHandler, HTTPServer

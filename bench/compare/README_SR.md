@@ -44,6 +44,24 @@ Za zasebnu [dijagnostiku otkazivanja](https://github.com/rislanov/qwenstein/issu
 python -I -B bench/compare/patches.py cancel ../retry --port 8080 --capacity 131072
 ~~~
 
+### Provera na Windows računaru
+
+[50 pokušaja uživo](patch-sample/summary.md) koristilo je istu RTX 4070 Ti 12 GB, fiksirane GGUF datoteke, KV Q8_0 i pet ponavljanja (AB BA AB BA AB). Oba sistema rešila su sva tri kraća zadatka po pet puta. Nije potvrđena nijedna ispravka zadatka sa istorijom. Qwenstein je na 128K naišao na zabrane, a na 256K nije prošao skrivene testove. llama.cpp je naišao na zabrane na obe dužine. Zabranjena radnja može da poništi pokušaj i kada vidljivi test kasnije prođe. Prekidi zbog dozvola i budžeta ulaze u imenilac. Greške alata računaju se po događajima klijenta. Neuspešan test može da bude završena shell radnja. Broj alata se proverava u istoriji i pri ocenjivanju. Posrednik pre slanja proverava budžet izlaza i zahteva temperaturu nula i isključeno razmišljanje.
+
+Za neizmenjen zahtev Qwenstein je zadržao šest polja strict sa vrednošću false koja je llama.cpp izostavio. Početni ulazi sa istorijom imali su 89514/176890 odnosno 89484/176860 tokena. Troškovi važe za pojedinačne konfiguracije. Nema zaključka o ubrzanju u paru ni eksplicitnog broja ponovljenih tokena. Tokom prve prekinute serije (tri neocenjena zapisa i četvrti pokušaj u toku) Windows je odbio apsolutne Linux putanje. Nova registracija zadržala je redosled i budžete. Za ocenjivanje su samo tačan direktorijum projekta i poznate datoteke prevedeni u relativne putanje.
+
+Ispod su revizije i heševi. Registrovani OpenCode heš označava privatni pokretač. On je pokretao OpenCode 2.7.0 bez privilegija, sa zasebnim prostorima za montiranje, PID i mrežu u WSL2, bez Windows diskova, uz privremeni projekat i lokalni HTTP posrednik. Pokretač je eksterni. Za ponovljeni izveštaj kopirajte manifest.json i attempts.jsonl iz patch-sample u novi direktorijum i prosledite ga komandi report.
+
+- Qwenstein `2acda54d26c417f44aaa28ce2bb5970cc5d33176`
+- llama.cpp `aa16847d7c49c1094d076dc8e1cdd2413b485a98` (CUDA SM 89, `-lv 4`)
+- OpenCode linux-x64-musl SHA-256 `a5aec7b867959070d398cee916a3f19522b37bdfa439a8ddd5e162eb885f8544`
+
+Ponovite skrivenu proveru 35 ispravki koristeći šest različitih skupova iz `patch-sample/candidates.json`. Zbog zabrana 15 pokušaja nije stiglo do skrivene provere.
+
+~~~sh
+python -I -B -m unittest discover -s bench/compare -p test_patches.py -k regrade_sample
+~~~
+
 ## Provere bez mreže
 
 ~~~sh

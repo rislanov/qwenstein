@@ -44,6 +44,24 @@ For a separate [cancellation diagnostic](https://github.com/rislanov/qwenstein/i
 python -I -B bench/compare/patches.py cancel ../retry --port 8080 --capacity 131072
 ~~~
 
+### Windows hardware run
+
+[50 live attempts](patch-sample/summary.md) used the same RTX 4070 Ti 12 GB, the pinned GGUF shards, Q8_0 KV and five repeats (AB BA AB BA AB). Both engines passed the three shorter tasks five times each. Neither produced a verified repository repair. Qwenstein hit permission denials at 128K and failed hidden cases at 256K. llama.cpp hit denials at both depths. A denial can invalidate a trajectory even if a later visible test passes. Budget and permission interruptions count in the denominator. Tool errors count CLI error events. A failing test can still be a completed shell action. The tool limit is checked from history and during grading. The proxy checks output budgets before forwarding and requires temperature zero and thinking off.
+
+The unmodified client request renders differently. Qwenstein retained six false strict flags that llama.cpp omitted. Initial repository inputs were 89514/176890 and 89484/176860 tokens respectively. Compare each cost only within its recorded setup. There is no paired speed verdict or explicit replay count. The first interrupted pilot (three unscored records and one interrupted in progress) exposed Linux absolute paths rejected by Windows. The final series used a fresh registration with identical order and budgets. Its launcher mapped only the exact guest project directory and known project files to relative paths for grading.
+
+The source revisions and hashes below identify this run. The registered OpenCode hash identifies the private launcher. It ran OpenCode 2.7.0 as an unprivileged user in a fresh WSL2 mount, PID and network namespace, with no Windows drives, a temporary workspace and a loopback relay. The launcher is external. For offline regeneration copy manifest.json and attempts.jsonl from patch-sample to a new folder and run the report command there.
+
+- Qwenstein `2acda54d26c417f44aaa28ce2bb5970cc5d33176`
+- llama.cpp `aa16847d7c49c1094d076dc8e1cdd2413b485a98` (CUDA SM 89, `-lv 4`)
+- OpenCode linux-x64-musl SHA-256 `a5aec7b867959070d398cee916a3f19522b37bdfa439a8ddd5e162eb885f8544`
+
+Regrade the 35 submitted patches offline using the six distinct candidate sets in `patch-sample/candidates.json`. The 15 permission interruptions never reached hidden grading.
+
+~~~sh
+python -I -B -m unittest discover -s bench/compare -p test_patches.py -k regrade_sample
+~~~
+
 ## Offline tests
 
 ~~~sh

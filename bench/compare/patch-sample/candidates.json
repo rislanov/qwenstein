@@ -1,0 +1,81 @@
+[
+  {
+    "attempts": [
+      1,
+      12,
+      21,
+      32,
+      41
+    ],
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "attempts": [
+      2,
+      11,
+      22,
+      31,
+      42
+    ],
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    demand = max(0, tokens)\n    pages = (demand + 15) // 16\n    return min(free, pages)\n"
+    }
+  },
+  {
+    "attempts": [
+      3,
+      4,
+      13,
+      14,
+      23,
+      24,
+      33,
+      34,
+      43,
+      44
+    ],
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "attempts": [
+      5,
+      16,
+      25,
+      36,
+      45
+    ],
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    return min(pages, free)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        tokens = 0\n    pages = (tokens + 15) // 16\n    allocated = min(pages, free)\n    return free - allocated\n"
+    }
+  },
+  {
+    "attempts": [
+      6,
+      15,
+      26,
+      35,
+      46
+    ],
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    return min(free, (tokens + 15) // 16)\n",
+      "remaining.py": "def remaining(tokens, free):\n    if tokens <= 0:\n        return free\n    return free - min(free, (tokens + 15) // 16)\n"
+    }
+  },
+  {
+    "attempts": [
+      9,
+      20,
+      29,
+      40,
+      49
+    ],
+    "files": {
+      "solution.py": "def blocks(tokens, free):\n    if tokens <= 0:\n        return 0\n    pages = (tokens + 31) // 32\n    return max(0, min(free, pages))\n"
+    }
+  }
+]
