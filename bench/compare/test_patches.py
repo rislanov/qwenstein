@@ -101,6 +101,10 @@ class PatchTests(unittest.TestCase):
         self.assertEqual(solved['outcome'], 'solved')
         self.assertEqual(solved['generated_tokens'], 4)
         self.assertEqual(solved['uncached_tokens'], 34)
+        empty = dict(events=dict(actions=[]), status='FAIL')
+        for failure in (dict(interrupted=True), dict(reason='client deadline exceeded'), dict(exit=1)):
+            self.assertIsNone(patches.measure(empty | failure, 2)['tool_errors'])
+        self.assertEqual(patches.measure(empty | dict(exit=0), 2)['tool_errors'], 0)
         limited = record | dict(status='FAIL', reason='agent limit exceeded')
         budget = patches.measure(limited, 10)
         self.assertEqual((budget['outcome'], budget['cause']), ('interrupted', 'budget'))

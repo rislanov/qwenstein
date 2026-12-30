@@ -90,6 +90,10 @@ def measure(result, elapsed):
     generated = total('completion_tokens')
     actions = result.get('events', {}).get('actions')
     reason = result.get('reason', '')
+    # The WSL relay returns the event stream only after the client exits.
+    if not actions and (result.get('exit') or result.get('interrupted')
+                        or reason == 'client deadline exceeded' or result.get('timeout')):
+        actions = None
     outcome, cause = 'unscored', 'unknown'
     if result.get('mock'):
         cause = 'synthetic'
