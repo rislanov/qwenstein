@@ -50,6 +50,15 @@ bench/compare/test_live.py,test_live.LiveTests.test_wire_history_and_identity,0,
 bench/compare/test_live.py,test_live.LiveTests.test_no_client_before_deadline,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_missing_opencode,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_client_roundtrip_and_test_integrity,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_two_files_and_hidden_cases,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_cost_and_privacy,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_demo_reproducible_and_ordered,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_regrade_sample,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_cancel_retries_identical_body,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_frozen_run_and_failures,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_proxy_rejects_over_budget_without_erasing_counts,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_preflight_cleanup_and_usage,0,local,pass,ordinary
+bench/compare/test_patches.py,test_patches.PatchTests.test_remaining_budget_forwarded,0,local,pass,ordinary
 bench/compare/test_plan.py,test_plan.PlanTest.test_population_and_order,0,local,pass,ordinary
 bench/compare/test_plan.py,test_plan.PlanTest.test_no_restart_or_borrowing_report_time,0,local,pass,ordinary
 bench/compare/test_replay.py,test_replay.ReplayTest.test_frozen_tool_chain,0,local,pass,ordinary
