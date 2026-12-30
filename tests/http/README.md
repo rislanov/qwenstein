@@ -10,3 +10,30 @@ python -I -B tests/http/http_suite.py ..\http --inputs-root .. --build-manifest 
 ~~~
 
 Only supply `--tool-request FILE --tool-sha256 HASH` together for a frozen reserve_vials request. Without it the tool case is marked `not_run`. Fault injection requires an external harness.
+
+## Tool argument order
+
+Run the synthetic [renderer check](../../src/protocol/tests/tool_order.rs) with Rust and the [client controls](../../bench/compare/test_tool_order.py) with Python 3.12 and Node.js 20+.
+
+~~~sh
+cargo test --locked --lib synthetic_tool_arguments -- --nocapture
+python -I -B -m unittest discover -s bench/compare -p test_tool_order.py
+~~~
+
+The Rust test compares plain and streamed calls, then changes only the final call in a one- or two-call turn. It prints the common prefix of the generated history and the next prompt, with a zero-based first difference or `null`. The offline tokenizer uses bytes. With the pinned GGUF shards in `QWENSTEIN_MODEL_DIR`, run `cargo test --locked --lib pinned_tool_arguments -- --ignored --nocapture` for model token IDs. Matching IDs can hide a changed JSON type or a duplicate key.
+
+To test a real client, run `python -I -B bench/compare/tool_order.py --opencode PATH_TO_EXECUTABLE --v1` with OpenCode 1.x. Omit `--v1` for the OpenCode 2 configuration. A loopback SSE provider sends one or two synthetic `read` calls with a fresh marker in each file. The probe compares the arguments in the next request with those sent, reports the executable hash and deletes the temporary project and recordings. A failed probe is inconclusive. On the second call, `number_normalized` means `3.0` became `3` with the key order unchanged.
+
+Neither check measures cache reuse. On the stand, compare the saved boundary, cached and replayed tokens, time to first token, total latency, logits and committed state against a clean replay for each case.
+
+### Reference stand observations
+
+OpenCode 2.7.0 uses `read.path` (1.x uses `read.filePath`). With the synthetic SSE provider, it kept key order and changed the second limit from 3.0 to 3. A separate [HTTP matrix](tool-order.csv) used Qwenstein `88dca06477cb1ab5f0ad5b0e7fb732953a79a4a4`, the pinned shards, a single RTX 4070 Ti, default placement, greedy decoding, no thinking and no disk cache. Each variant started a new server. Plain and streamed 4K requests used one and two parallel lookups with decimal limits and integer offsets. The first streamed turn could reuse the shared prefix. Each row represents one observation. Empty fields indicate unavailable or inapplicable data. ID differences compare the next prompt with its unedited rendering, starting at zero.
+
+At 4K, unchanged and whitespace-only echoes needed 15 or 24 new IDs. Reversing the final argument order needed 55 or 113. Shortening the decimal needed 53 or 111. The first changed token for one call was at 3305 (9226 to 3075) or 3309 (13 to 198), respectively. Neither change invalidated the entire prompt. At 128K the one-call counts were 15, 55 and 53. At 256K the model emitted an integer, so normalization was a no-op. Reversal needed 53 instead of 15. These single observations do not establish a speedup.
+
+Four unknown IDs returned HTTP 400. All 48 other 4K continuations returned the expected code. The interruption case cancels a separate text stream before resuming. The Rust test covers an incomplete tool block. Duplicate keys and a number represented as text can render identically. Reusing a different prefix based on the call ID or sorted JSON would risk discarding edits. The server still requires matching token IDs.
+
+A separate diagnostic compared 11 distinct input and cache boundary combinations at 4K, three at 128K and two at 256K. For each input, it prefetched the prefix, saved a checkpoint and evaluated the suffix, then restored and repeated the same schedule. Four subsequent full logit vectors matched bitwise, as did KV history, recurrent state, routing counts, adaptive journal and restored cursor fields. Raw job, prefill and current miss counters changed. This checks the checkpoint path, not every HTTP session or a different batching schedule. The private diagnostic is not part of the offline commands.
+
+In the CSV, `new` counts all uncached input IDs. A full replay from an empty cache remains unverified for individual HTTP cases.

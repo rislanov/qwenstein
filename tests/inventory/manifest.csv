@@ -43,6 +43,8 @@ bench/compare/test_engines.py,test_engines.EngineTests.test_bad_hash_does_not_la
 bench/compare/test_engines.py,test_engines.EngineTests.test_seed_only_compiled_cuda_code,0,local,pass,ordinary
 bench/compare/test_engines.py,test_engines.EngineTests.test_registered_pack,0,local,pass,ordinary
 bench/compare/test_engines.py,test_engines.EngineTests.test_load,0,local,pass,ordinary
+bench/compare/test_tool_order.py,test_tool_order.ToolOrderTests.test_argument_controls,0,local,pass,ordinary
+bench/compare/test_tool_order.py,test_tool_order.ToolOrderTests.test_interrupted_stream_and_stale_echo,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_oracles,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_wire_history_and_identity,0,local,pass,ordinary
 bench/compare/test_live.py,test_live.LiveTests.test_no_client_before_deadline,0,local,pass,ordinary
@@ -133,6 +135,8 @@ lib,protocol::agent_api::tests::responses_replays_all_visible_reasoning,0,local,
 lib,protocol::response::tests::bare_boolean_requires_unambiguous_function_parameter_and_value,0,local,pass,ordinary
 lib,protocol::response::tests::tool_argument_numbers_follow_the_request_schema,0,local,pass,ordinary
 lib,protocol::response::tests::tool_argument_types_preserve_text_and_accept_matching_json,0,local,pass,ordinary
+lib,protocol::tests::tool_order::synthetic_tool_arguments,0,local,pass,ordinary
+lib,protocol::tests::tool_order::pinned_tool_arguments,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
 lib,protocol::tests::g4_numeric_tag_replays_as_text,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
 lib,protocol::tests::inactive_controls_and_invalid_utf8_follow_official_parser,1,the two pinned GGUF files in QWENSTEIN_MODEL_DIR,pass,ignored
 lib,protocol::tests::malformed_tools_fail_without_a_tool_delta,0,local,pass,ordinary

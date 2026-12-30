@@ -9,6 +9,10 @@
       "level": 1
     },
     {
+      "name": "protocol::tests::tool_order::pinned_tool_arguments",
+      "level": 1
+    },
+    {
       "name": "protocol::tests::g4_numeric_tag_replays_as_text",
       "level": 1
     },

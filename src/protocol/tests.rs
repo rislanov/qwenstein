@@ -558,3 +558,5 @@ fn malformed_tools_fail_without_a_tool_delta() {
     assert!(stream.push(&[IM_END]).is_err());
     assert!(stream.finish_length().is_err());
 }
+
+mod tool_order;

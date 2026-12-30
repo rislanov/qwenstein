@@ -1,0 +1,69 @@
+import json
+import subprocess
+from time import monotonic
+import unittest
+
+import replay
+import tool_order
+
+
+class ToolOrderTests(unittest.TestCase):
+    def test_argument_controls(self):
+        self.assertEqual(tool_order.version_label(b"opencode v2.7.0"), "2.7.0")
+        self.assertEqual(tool_order.version_label(b"1.19.6"), "1.19.6")
+        self.assertEqual(tool_order.version_label(b"private-path v2.7.0"), "unknown")
+        for v1, key in ((False, "path"), (True, "filePath")):
+            first, last = [json.loads(c["function"]["arguments"]) for c in tool_order.calls(2, v1)]
+            self.assertEqual(list(first), ["limit", "offset", key])
+            self.assertEqual(list(last), [key, "offset", "limit"])
+            self.assertIs(type(last["limit"]), float)
+        raw = '{"limit":3,"active":true}'
+        for returned, expected in [
+                (raw, "unchanged"),
+                ('{ "limit": 3, "active": true }', "reserialized"),
+                ('{"active":true,"limit":3}', "reordered"),
+                ('{"limit":"3","active":true}', "edited"),
+                ('{"limit":3,"active":1}', "edited")]:
+            self.assertEqual(tool_order.compare(raw, returned), expected)
+        self.assertEqual(tool_order.compare('{"limit":3.0}', '{"limit":3}'), "number_normalized")
+        self.assertEqual(tool_order.compare('{"limit":3.0}', '{"limit":"3"}'), "edited")
+        self.assertEqual(tool_order.compare('{"limit":3.0,"active":true}', '{"active":true,"limit":3}'),
+                         "reordered_and_number_normalized")
+        with self.assertRaises(ValueError):
+            tool_order.compare(raw, '{"limit":7,"limit":3,"active":true}')
+
+        # JavaScript enumerates integer index keys before other string keys.
+        js = "process.stdout.write(JSON.stringify(JSON.parse(process.argv[1])))"
+        for source, expected in [(raw, "unchanged"), ('{"2":3,"1":true}', "reordered")]:
+            result = subprocess.check_output(["node", "-e", js, source], text=True, timeout=5)
+            self.assertEqual(tool_order.compare(source, result), expected)
+
+    def test_interrupted_stream_and_stale_echo(self):
+        for count in (1, 2):
+            sent = tool_order.calls(count)
+            lines = list(tool_order.reply(sent, 1))
+            with self.assertRaisesRegex(ValueError, "missing"):
+                list(replay._events(lines[:-2], None, monotonic()+5))
+            events = list(replay._events(lines, None, monotonic()+5))
+            echoed = [event["choices"][0]["delta"]["tool_calls"][0] for event in events[1:-1]]
+            for index, call in enumerate(echoed):
+                self.assertEqual(call.pop("index"), index)
+            assistant = dict(role="assistant", tool_calls=echoed)
+            markers = {call["id"]: f"marker-{i}" for i, call in enumerate(sent)}
+            results = [dict(role="tool", tool_call_id=k, content=v) for k, v in markers.items()]
+
+            def check():
+                return tool_order.inspect_echo(sent, [assistant, *results], markers)
+
+            self.assertEqual(check(), ["unchanged"] * count)
+            if count == 2:
+                echoed.reverse()
+                with self.assertRaises(ValueError):
+                    check()
+                echoed.reverse()
+            results[-1]["content"] = "old session"
+            with self.assertRaises(ValueError):
+                check()
+            results[-1]["tool_call_id"] = "unknown"
+            with self.assertRaises(ValueError):
+                check()

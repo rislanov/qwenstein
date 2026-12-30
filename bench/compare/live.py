@@ -101,7 +101,7 @@ def mock_lines():
 
 
 @contextmanager
-def recorder(out, upstream, deadline, history, expected, task_marker=None):
+def recorder(out, upstream, deadline, history, expected, task_marker=None, *, mock_reply=None):
     turns = []
 
     class Capture(BaseHTTPRequestHandler):
@@ -150,7 +150,7 @@ def recorder(out, upstream, deadline, history, expected, task_marker=None):
                     or sum(t['completion_tokens'] or 0 for t in turns) >= 8192):
                     return self.send_error(400, 'input rejected')
                 if upstream is None:
-                    lines = mock_lines()
+                    lines = mock_lines() if mock_reply is None else mock_reply(index)
                     status = 200
                 else:
                     connection = http.client.HTTPConnection('127.0.0.1', upstream, timeout=deadline-monotonic())
