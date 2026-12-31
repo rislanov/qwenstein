@@ -22,17 +22,61 @@ class PublicBench(unittest.TestCase):
             if row["case"] == "retry":
                 row["interrupted_after"] = 2
 
-    def counters(self, case):
+    def counters(self, case, *, cached=None, source=None, prefill_s=0.1, **overrides):
         warm = case == "warm"
         wire = dict(request_id="fake", content="ORCHID" if warm else "blue " * 64,
                     finish_reason="stop" if warm else "length", prompt_tokens=3700,
                     completion_tokens=3 if warm else 64, cached_tokens=3500 if warm else 0,
                     ttft_s=0.25, elapsed_s=2, tool_calls=[])
+        if cached is not None:
+            wire["cached_tokens"] = cached
         timing = dict(request_id="fake", cache_source="active" if warm else "cold", prompt_ids=3700, generated_ids=wire["completion_tokens"],
                       new_ids=3700-wire["cached_tokens"], cached_ids=wire["cached_tokens"],
                       completed=True, decode_s=1, decode_steps=wire["completion_tokens"]-1,
-                      prefill_s=0.1, first_token_s=0.2)
+                      prefill_s=prefill_s, first_token_s=0.2)
+        if source is not None:
+            timing["cache_source"] = source
+        timing.update(overrides)
         return bench.measure(case, wire, timing)
+
+    def test_retry_prefill_evidence(self):
+        partial = self.rows[-1] | self.counters("retry", cached=3672, source="ram")
+        self.assertTrue(bench.valid(partial))
+        self.assertEqual(partial["prefill_tps"], 280)
+        for change in (dict(cached=3701), dict(cached=3672), dict(source="ram"),
+                       dict(new_ids=1), dict(new_ids=False), dict(prefill_s=1),
+                       dict(prefill_s=False), dict(prefill_s=float("nan"))):
+            kwargs = dict(cached=3700, source="ram-active", prefill_s=0) | change
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.counters("retry", **kwargs)
+        full = self.rows[-1] | self.counters("retry", cached=3700, source="ram-active", prefill_s=0)
+        self.assertTrue(bench.valid(full))
+        for change in (dict(case="cold"), dict(case="warm", output=3, steps=2, decode_tps=2, s_per_token=.5),
+                       dict(cached=3701), dict(cache_source="active"), dict(cache_ram_active=False),
+                       dict(prefill_tps=0), dict(prefill_tps=5), dict(prefill_s=1), dict(new_ids=1)):
+            with self.subTest(change=change):
+                self.assertFalse(bench.valid(full | change))
+        for row in [*self.rows, partial, full]:
+            for key in bench.METRICS:
+                self.assertFalse(bench.valid({k: v for k, v in row.items() if k != key}))
+        for key in ("new_ids", "prefill_s"):
+            self.assertFalse(bench.valid({k: v for k, v in full.items() if k != key}))
+
+    def test_full_retry_report(self):
+        import csv
+        self.rows[-1].update(self.counters("retry", cached=3700, source="ram-active", prefill_s=0))
+        summary = self.report(self.rows)
+        self.assertTrue(bench.report(self.out))
+        self.assertIn("A full retry hit skips prefill", summary)
+        self.assertIsNone(json.loads((self.out / "attempts.jsonl").read_bytes().splitlines()[-1])["prefill_tps"])
+        with (self.out / "attempts.csv").open(encoding="utf8") as f:
+            retry = list(csv.DictReader(f))[-1]
+        self.assertEqual((retry["status"], retry["prefill_tps"]), ("pass", ""))
+        line = next(line for line in summary.splitlines() if "| retry |" in line)
+        self.assertEqual(line.split("|")[7].strip(), "n/a")
+        self.assertEqual(summary, (self.out / "summary.md").read_text(encoding="utf8"))
+        del self.rows[-1]["prefill_tps"]
+        self.assertIn("retry — invalid", self.report(self.rows))
 
     def test_fixtures(self):
         for capacity in bench.CAPACITIES:
@@ -65,6 +109,14 @@ class PublicBench(unittest.TestCase):
         self.assertEqual(quality["kld"]["count"], 43776)
         self.assertEqual(len({g["gate"] for g in quality["regression"] if g["pass"]}), 8)
         from aa import noise
+        # Retry diagnostics may mix full and partial hits without changing cold/warm noise.
+        current_path = current / "1a" / "attempts.jsonl"
+        samples = list(map(json.loads, current_path.read_bytes().splitlines()))
+        samples[4].update(cached=samples[4]["prompt"], cache_source="ram-active",
+                          prefill_s=0, new_ids=0, prefill_tps=None)
+        current_path.write_bytes(b"".join(bench.encode(r) + b"\n" for r in samples))
+        noise.analyze(current)
+        self.assertEqual((folder / "current/noise.csv").read_bytes(), (current / "noise.csv").read_bytes())
         path = result / "1a" / "attempts.jsonl"
         other = result / "1b" / "attempts.jsonl"
         previous = other.read_bytes()
@@ -133,9 +185,9 @@ class PublicBench(unittest.TestCase):
             self.assertFalse(bench.valid(cold | change))
         self.rows[-1].update(slots_per_pool=[3, 2, 1], placement=bench.digest([True, [3, 2, 1]]))
         self.assertNotIn("mixed_placement", self.report(self.rows))
-        self.rows[2]["prompt"] -= 1
+        self.rows[2] = cold | dict(prompt=3699, new_ids=3699, prefill_tps=36990)
         self.assertIn("warm — mixed_workload", self.report(self.rows))
-        self.rows[2]["prompt"] += 1
+        self.rows[2] = cold
         del self.rows[-1]["interrupted_after"]
         self.assertIn("retry — invalid", self.report(self.rows))
         self.plan["synthetic"] = False
@@ -193,6 +245,8 @@ class PublicBench(unittest.TestCase):
         rows = list(map(json.loads, (public / "attempts.jsonl").read_bytes().splitlines()))
         self.assertEqual(len(rows), 5)
         self.assertEqual(rows[-1]["interrupted_after"], 1)
+        self.assertEqual(rows[-1]["cached"], rows[-1]["prompt"])
+        self.assertIsNone(rows[-1]["prefill_tps"])
         self.assertEqual(rows[0]["output_sha256"], rows[2]["output_sha256"])
         for file in public.iterdir():
             data = file.read_bytes()
@@ -311,7 +365,10 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         warm = body["messages"][-1]["role"] == "tool"
         cancel = "retry" in os.getcwd() and self.server.count == 1
+        full = "retry" in os.getcwd() and not cancel
         cached, generated = (3500, 3) if warm else (0, 1 if cancel else 64)
+        if full:
+            cached = 3700
         def send(**kwargs):
             data = json.dumps(dict(id=request, **kwargs))
             self.wfile.write(b"data: " + data.encode() + b"\n\n")
@@ -325,8 +382,9 @@ class Handler(BaseHTTPRequestHandler):
                  prompt_tokens_details=dict(cached_tokens=cached)))
             self.wfile.write(b"data: [DONE]\n\n")
         print('qwenstein request timing', json.dumps(dict(request_id=request, completed=not cancel,
-              cache_source="active" if cached else "cold", prompt_ids=3700, cached_ids=cached, generated_ids=generated, new_ids=3700-cached,
-              decode_s=1, decode_steps=generated-1, first_token_s=.000001, prefill_s=.0000005)), flush=True)
+              cache_source="ram-active" if full else "active" if cached else "cold",
+              prompt_ids=3700, cached_ids=cached, generated_ids=generated, new_ids=3700-cached,
+              decode_s=1, decode_steps=generated-1, first_token_s=.000001, prefill_s=0 if full else .0000005)), flush=True)
 
 server = HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)
 server.count = 0

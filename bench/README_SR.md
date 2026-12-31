@@ -19,6 +19,8 @@ Priloženi primer sadrži 3 584 tokena u prozoru od 4K. Komanda meri obradu ulaz
 
 ## Javni HTTP test
 
+Pri potvrđenom potpunom pogotku posle otkazivanja svi identifikatori ulaza učitavaju se iz aktivnog RAM-a i nema obrade ulaza. Brzina tada nije definisana (null u JSON-u, prazno polje u CSV-u, n/a u izveštaju). Za cold i warm i dalje je potrebno izmeriti obradu ulaza. Standardni zahtev sa sistemskim prefiksom zadržava završnih 28 identifikatora. Za dugu korisničku poruku pogledajte [test tačnog ponavljanja](../tests/http/cancel_retry.py).
+
 Koristite čistu radnu kopiju na Windowsu, program izgrađen iz iste kopije sa `target/dist/package-inputs.json`, prethodno proveren direktorijum modela i jednu podržanu karticu u izlazu `nvidia-smi`. Sintetički tekst se ponavlja pa rezultate ne treba porediti sa istorijskom tabelom. Svaki put izaberite nov direktorijum za rezultate. Prvo pokrenite kratki test 4K. Druga komanda dodaje 128K i 256K. Poslednje dve komande rade i bez mreže i modela. Nastavak posle rezultata alata ima ograničenje od 16 tokena. Za računare sa više GPU uređaja pogledajte [#25](https://github.com/rislanov/qwenstein/issues/25).
 
 ~~~powershell

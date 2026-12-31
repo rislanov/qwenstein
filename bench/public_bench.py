@@ -85,10 +85,24 @@ def schedule(manifest):
         yield dict(capacity=capacity, repeat=1, case="retry")
 
 
+def prefill_rate(case, source, new_ids, seconds):
+    if type(new_ids) is not int or type(seconds) not in (int, float):
+        raise ValueError("invalid prefill evidence")
+    if case == "retry" and source == "ram-active" and new_ids == seconds == 0:
+        return None
+    if new_ids <= 0 or not 0 < seconds < math.inf:
+        raise ValueError("inconsistent prefill evidence")
+    rate = new_ids / seconds
+    if not 0 < rate < math.inf:
+        raise ValueError("invalid prefill rate")
+    return rate
+
+
 def measure(case, wire, timing):
     counts = (wire["prompt_tokens"], wire["cached_tokens"], wire["completion_tokens"])
+    logged = (timing["prompt_ids"], timing["cached_ids"], timing["generated_ids"])
     if (wire.get("request_id") != timing["request_id"] or timing["completed"] is not True
-            or counts != (timing["prompt_ids"], timing["cached_ids"], timing["generated_ids"])
+            or counts != logged or any(type(n) is not int or n < 0 for n in counts + logged)
             or timing["new_ids"] != counts[0] - counts[1] or wire["tool_calls"]):
         raise ValueError("inconsistent request evidence")
     words = wire["content"].split()
@@ -102,10 +116,28 @@ def measure(case, wire, timing):
     steps = timing["decode_steps"]
     elapsed = timing["decode_s"]
     return dict(cache_source=source, prompt=counts[0], cached=counts[1], output=counts[2], steps=steps,
-                prefill_tps=timing["new_ids"] / timing["prefill_s"], decode_tps=steps / elapsed,
+                new_ids=timing["new_ids"], prefill_s=timing["prefill_s"],
+                prefill_tps=prefill_rate(case, source, timing["new_ids"], timing["prefill_s"]),
+                decode_tps=steps / elapsed,
                 first_token_s=timing["first_token_s"], visible_s=wire["ttft_s"],
                 s_per_token=elapsed / (counts[2] - 1) if counts[2] > 1 else None, wall_s=wire["elapsed_s"], correct=correct,
                 output_sha256=digest(wire["content"]))
+
+
+def valid_prefill(row):
+    new_ids = row["prompt"] - row["cached"]
+    # Legacy bundles recorded only throughput. Full retries always need explicit evidence.
+    if new_ids == 0 or "new_ids" in row or "prefill_s" in row:
+        try:
+            expected = prefill_rate(row["case"], row["cache_source"], row.get("new_ids"), row.get("prefill_s"))
+        except ValueError:
+            return False
+        if row["new_ids"] != new_ids or "prefill_tps" not in row or row["prefill_tps"] != expected:
+            return False
+        if expected is None:
+            return row["cache_ram_active"] and row["cache_ram_bytes"] > 0
+    rate = row.get("prefill_tps")
+    return new_ids > 0 and type(rate) in (int, float) and 0 < rate < math.inf
 
 
 def valid(row):
@@ -119,11 +151,13 @@ def valid(row):
             or type(row.get("cache_ram_bytes")) is not int or row["cache_ram_bytes"] < 0
             or row.get("cache_source") not in ("cold", "active", "shared", "ram", "ram-active")
             or any(type(row.get(k)) is not int or row[k] < 0 for k in COUNTS)
-            or any(type(row.get(k)) not in (int, float) or not 0 < row[k] < math.inf for k in METRICS)
+            or not valid_prefill(row)
+            or any(type(row.get(k)) not in (int, float) or not 0 < row[k] < math.inf
+                   for k in METRICS if k != "prefill_tps")
             or row.get("correct") is not True or not row["steps"]
             or max(row["visible_s"], row["first_token_s"]) > row["wall_s"]
             or (row["cached"] == 0) != (row["cache_source"] == "cold")
-            or row["steps"] not in (row["output"] - 1, row["output"]) or row["cached"] >= row["prompt"]
+            or row["steps"] not in (row["output"] - 1, row["output"])
             or not math.isclose(row["decode_tps"] * row["s_per_token"] * (row["output"] - 1), row["steps"])
             or row["prompt"] + row["output"] > row["capacity"]
             or row["prompt"] < row["capacity"] - 768
@@ -238,6 +272,8 @@ def report(directory):
              "Decode time includes the committed stop step when present.",
              "A blank prefill_retries field means no retry count was recorded.",
              "Retry cache state is given by cached tokens (0 means cold).", ""]
+    if any(r["status"] == "pass" and r["cached"] == r["prompt"] for r in rows):
+        lines.extend(["A full retry hit skips prefill, so prefill_tps is n/a.", ""])
     for key in ("source", "executable_sha256", "gpu", "driver", "cpu", "ram_mib", "vram_mib"):
         value = str(manifest.get(key, "n/a"))
         if re.fullmatch(r"[a-zA-Z0-9 ()@.+,_-]{1,120}", value):

@@ -71,9 +71,10 @@ fn connection_closed(error: &io::Error) -> bool {
 impl Replay {
     fn stream_closed(&self) {
         // An earlier reset can first surface at Sse::start after the
-        // prefill. Keep the pre-stream rollback and replay schedule.
+        // prefill. Preserve the initial pre-stream rollback. A restored
+        // prompt was already eligible before this write was attempted.
         self.disconnected
-            .set(self.timing.first_event.get().is_some());
+            .set(self.retry.is_some() || self.timing.first_event.get().is_some());
     }
 
     fn check_delivery(&self, result: io::Result<()>) -> io::Result<()> {
@@ -1009,6 +1010,13 @@ mod tests {
             .set(Some(Duration::from_millis(1)));
         replay.stream_closed();
         assert!(replay.disconnected.get());
+
+        let restored = Replay {
+            retry: Some((257, 17)),
+            ..Replay::default()
+        };
+        restored.stream_closed();
+        assert!(restored.disconnected.get());
 
         let replay = Replay::default();
         let stream = Sse {

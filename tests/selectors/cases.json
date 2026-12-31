@@ -321,6 +321,14 @@
       "level": 3
     },
     {
+      "name": "runtime::engine::generation::cancelled_prompt_rollback_faults",
+      "level": 3
+    },
+    {
+      "name": "runtime::engine::generation::cancelled_multichunk_replay",
+      "level": 3
+    },
+    {
       "name": "runtime::engine::generation::tool_cache_replay",
       "level": 3
     },

@@ -139,6 +139,7 @@ pub(super) struct Match {
 // This point must be consumed or dropped before that write, never parked or flushed.
 struct Retry {
     point: Point,
+    chunks: Vec<Point>,
     ids: Vec<u32>,
     owner: Option<String>,
     cuts: [usize; 2],
@@ -148,6 +149,8 @@ struct Retry {
 impl Retry {
     fn bytes(&self) -> usize {
         self.point.bytes()
+            + self.chunks.capacity() * size_of::<Point>()
+            + self.chunks.iter().map(Point::bytes).sum::<usize>()
             + self.ids.capacity() * size_of::<u32>()
             + self.owner.as_ref().map_or(0, String::capacity)
     }
@@ -181,8 +184,29 @@ impl RamCache {
         let mut ids = Vec::new();
         ids.try_reserve_exact(end).ok()?;
         ids.extend_from_slice(&tokens[..end]);
+        let point = self.live.remove(index);
+        // A successful retry skips the prefill that would recreate these edit
+        // points. Move only points in the rolled-back interval. Their payloads
+        // are already charged to live, but the new vector needs its own space.
+        let eligible =
+            |p: &Point| base < p.position && p.position < end && matches!(p.kind, Kind::Chunk(_));
+        let count = self.live.iter().filter(|p| eligible(p)).count();
+        let mut chunks = Vec::new();
+        if chunks.try_reserve_exact(count).is_ok()
+            && self
+                .bytes()
+                .saturating_add(point.bytes())
+                .saturating_add(additional)
+                .saturating_add(chunks.capacity() * size_of::<Point>())
+                <= usable(self.limit, (self.available)())
+        {
+            chunks.extend(self.live.extract_if(.., |p| eligible(p)));
+        } else {
+            chunks = Vec::new();
+        }
         Some(Retry {
-            point: self.live.remove(index),
+            point,
+            chunks,
             ids,
             owner,
             cuts,
@@ -208,12 +232,11 @@ impl RamCache {
 impl Session<'_> {
     // Loading a RAM point also replaces the native recovery checkpoint. Reload
     // the former frontier if a retry fails, including a second disconnect.
-    fn load_retry_frontier(&mut self, position: usize) -> io::Result<()> {
-        if position == 0 {
-            return self.reset();
-        }
+    fn load_retry_frontier(&mut self, position: usize) -> io::Result<Option<io::Error>> {
         let ctx = self.context.0.as_ptr();
-        checkpoint(&self.context, RESET, 0)?;
+        // RESET alone is idempotent. Finish restoring the frontier before
+        // reporting its transient error. Never replay adaptive work on error.
+        let deferred = rewind(&self.context, RESET, 0)?;
         let generation = self.generation()?;
         let cache = generation.ram_cache.as_mut().unwrap();
         let point = cache
@@ -235,16 +258,35 @@ impl Session<'_> {
         generation.saved = Some(position);
         generation.saved_boolean_prefix = false;
         generation.clear_prefill_replay();
-        Ok(())
+        Ok(deferred)
     }
 
     fn restore_retry_base(&mut self, base: usize) -> io::Result<()> {
-        if let Err(error) = self.load_retry_frontier(base) {
-            // Never leave the tentative prompt addressable after a failed rollback.
-            self.reset()?;
-            return Err(error);
+        if base != 0 {
+            match self.load_retry_frontier(base) {
+                Ok(deferred) => return deferred.map_or(Ok(()), Err),
+                Err(error) => {
+                    self.invalidate_retry_frontier()?;
+                    return Err(error);
+                }
+            }
         }
-        Ok(())
+        self.invalidate_retry_frontier()
+    }
+
+    fn invalidate_retry_frontier(&mut self) -> io::Result<()> {
+        // A second failure during reset must not leave a tentative point
+        // available to begin(), parking or an idle disk save.
+        let generation = self.generation()?;
+        generation.saved = None;
+        generation.tokens.clear();
+        generation.clear_prefill_replay();
+        if let Some(cache) = &mut generation.ram_cache {
+            cache.truncate(0);
+            cache.retry = None;
+            cache.owner = None;
+        }
+        self.reset()
     }
 
     #[cfg(test)]
@@ -273,11 +315,15 @@ impl Session<'_> {
         {
             return Ok(None);
         }
-        // detach_prompt removed exactly one live point, leaving capacity for it.
+        // Detaching these points left their capacity in live.
+        cache.live.extend(retry.chunks);
         cache.live.push(retry.point);
-        if let Err(error) = self.load_retry_frontier(prompt.len()) {
-            self.restore_retry_base(base)?;
-            return Err(error);
+        match self.load_retry_frontier(prompt.len()) {
+            Ok(None) => {}
+            Ok(Some(error)) | Err(error) => {
+                self.restore_retry_base(base)?;
+                return Err(error);
+            }
         }
         // Reuse the capacity reserved for the session, including decode.
         self.generation()?
@@ -1258,4 +1304,41 @@ fn cancelled_point_requires_exact_next_request_and_headroom() {
             .detach_prompt(&ids, 512, (ids.len(), 17), [0; 2], None)
             .is_none()
     );
+}
+
+#[test]
+fn retry_moves_only_matching_interval_and_yields_to_pressure() {
+    let mut cache = policy_cache();
+    cache.limit = 1 << 20;
+    let ids = vec![1; 4096];
+    let chunk = Kind::Chunk([0; 2]);
+    for (position, kind) in [
+        (256, chunk),
+        (512, Kind::Answer),
+        (1024, chunk),
+        (2048, chunk),
+        (4096, Kind::Prompt),
+        (4128, Kind::Answer),
+    ] {
+        cache.live.push(policy_point(position, kind));
+    }
+    let before = cache.bytes();
+    cache.retry = cache.detach_prompt(&ids, 512, (4096, 7), [0; 2], None);
+    let retry = cache.retry.as_ref().unwrap();
+    assert_eq!(
+        retry.chunks.iter().map(|p| p.position).collect::<Vec<_>>(),
+        [1024, 2048]
+    );
+    assert_eq!(
+        cache.bytes(),
+        before
+            + retry.chunks.capacity() * size_of::<Point>()
+            + retry.ids.capacity() * size_of::<u32>()
+    );
+    cache.truncate(512);
+    cache.limit = cache.bytes() - 1;
+    cache.relieve_pressure();
+    assert!(cache.retry.is_none());
+    assert_eq!(cache.live.len(), 2);
+    assert_eq!(cache.live[1].position, 512);
 }

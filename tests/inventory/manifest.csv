@@ -1,6 +1,8 @@
 target,name,level,fixtures,expected,selection
 tests/regression/test_r3.py,test_r3.ClientContracts.test_replay_sse_measures_complete_multi_call,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_peak_evidence,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_retry_prefill_evidence,0,local,pass,ordinary
+bench/test_public_bench.py,test_public_bench.PublicBench.test_full_retry_report,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_terminal_timeout_and_cancel_recovery,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_teardown_after_failed_cold,0,local,pass,ordinary
 bench/test_public_bench.py,test_public_bench.PublicBench.test_output_and_reuse,0,local,pass,ordinary
@@ -294,7 +296,10 @@ lib,runtime::engine::generation::prompt_cache_ram::owner_hint_must_fit_remaining
 lib,runtime::engine::generation::prompt_cache_ram::ram_policy_reserves_model_and_system_budget,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache_ram::shared_points_outlast_ordinary_entries,0,local,pass,ordinary
 lib,runtime::engine::generation::cancelled_prompt_replay,3,pinned GGUF and exclusive RTX Ada GPU for cancellation replay,pass,ignored
+lib,runtime::engine::generation::cancelled_prompt_rollback_faults,3,pinned GGUF and exclusive RTX Ada GPU for retry rollback faults,pass,ignored
+lib,runtime::engine::generation::cancelled_multichunk_replay,3,pinned GGUF and exclusive RTX Ada GPU for multi-chunk replay,pass,ignored
 lib,runtime::engine::generation::prompt_cache_ram::cancelled_point_requires_exact_next_request_and_headroom,0,local,pass,ordinary
+lib,runtime::engine::generation::prompt_cache_ram::retry_moves_only_matching_interval_and_yields_to_pressure,0,local,pass,ordinary
 lib,runtime::engine::generation::tool_cache_replay,3,pinned GGUF and exclusive RTX Ada GPU for tool replay,pass,ignored
 lib,runtime::engine::generation::prefill_retry_first_chunk,3,"pinned GGUF, a fixed tape and exclusive RTX Ada GPU",pass,ignored
 lib,runtime::engine::generation::prefill_cold_tail_threshold,3,original GGUF and exclusive Ada GPU,pass,ignored

@@ -19,6 +19,8 @@ The bundled fixture uses 3,584 prompt tokens in a 4K window. The command measure
 
 ## Public HTTP benchmark
 
+For a confirmed full cancellation retry, all prompt IDs come from active RAM and there is no prefill. The rate is undefined (JSON null, empty CSV cell, n/a in the report). Cold and warm cases still require measured prefill. The standard system-prefix retry keeps its 28-ID suffix. For a long user message, see [the exact retry test](../tests/http/cancel_retry.py).
+
 Use a clean Windows checkout, the matching source build with `target/dist/package-inputs.json`, the verified model directory above and a single supported GPU reported by `nvidia-smi`. The repeated text is synthetic and should not be compared with the historical table. Use a fresh output directory each time. Run the 4K smoke test first. The second command adds 128K and 256K. The last two commands also work offline without model files. The warm continuation has a 16-token limit. For hosts with multiple GPUs, see [#25](https://github.com/rislanov/qwenstein/issues/25).
 
 ~~~powershell
