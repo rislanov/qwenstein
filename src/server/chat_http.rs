@@ -59,7 +59,30 @@ struct Replay {
     timing: RequestTiming,
 }
 
+fn connection_closed(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::BrokenPipe
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::ConnectionAborted
+    )
+}
+
 impl Replay {
+    fn stream_closed(&self) {
+        // An earlier reset can first surface at Sse::start after the
+        // prefill. Keep the pre-stream rollback and replay schedule.
+        self.disconnected
+            .set(self.timing.first_event.get().is_some());
+    }
+
+    fn check_delivery(&self, result: io::Result<()>) -> io::Result<()> {
+        if result.as_ref().is_err_and(connection_closed) {
+            self.disconnected.set(true);
+        }
+        result
+    }
+
     fn captures_checkpoint(&self) -> bool {
         self.advance || self.new_owner.is_some()
     }
@@ -435,20 +458,16 @@ fn complete_request(
         );
         let completed = run.is_ok();
         if let Err(cause) = run {
-            match cause.kind() {
-                io::ErrorKind::BrokenPipe
-                | io::ErrorKind::ConnectionReset
-                | io::ErrorKind::ConnectionAborted => {
-                    replay.disconnected.set(true);
-                    eprintln!(
-                        "qwenstein {}: stream closed at position {}",
-                        meta.request_id,
-                        session.position()
-                    );
-                    return Ok(false);
-                }
-                _ => eprintln!("qwenstein {}: {cause}", meta.request_id),
+            if connection_closed(&cause) {
+                replay.stream_closed();
+                eprintln!(
+                    "qwenstein {}: stream closed at position {}",
+                    meta.request_id,
+                    session.position()
+                );
+                return Ok(false);
             }
+            eprintln!("qwenstein {}: {cause}", meta.request_id);
             if let Some(request) = pending {
                 return generation_failure(request, &cause).map(|()| false);
             }
@@ -466,7 +485,12 @@ fn complete_request(
             stream = Some(Sse::start(request)?);
         }
         if let Some(stream) = stream {
-            stream.finish()?;
+            let sent = stream.finish();
+            if completed {
+                replay.check_delivery(sent)?;
+            } else {
+                sent?;
+            }
         }
         Ok(completed)
     } else {
@@ -500,12 +524,14 @@ fn complete_request(
                     // tentative anchor only after the checked write and flush.
                     let version = request.http_version().clone();
                     let mut writer = request.into_writer();
-                    write_checkpoint_completion(&mut writer, version, body).map_err(|cause| {
-                        io::Error::new(
-                            cause.kind(),
-                            format!("plain response write failed: {cause}"),
-                        )
-                    })?;
+                    replay
+                        .check_delivery(write_checkpoint_completion(&mut writer, version, body))
+                        .map_err(|cause| {
+                            io::Error::new(
+                                cause.kind(),
+                                format!("plain response write failed: {cause}"),
+                            )
+                        })?;
                 } else {
                     respond(request, 200, body)?;
                 }
@@ -759,7 +785,12 @@ mod tests {
             };
             let outcome =
                 write_checkpoint_completion(&mut writer, HTTPVersion(1, 1), json!({"text": &text}));
-            assert_eq!(outcome.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+            let replay = Replay::default();
+            assert_eq!(
+                replay.check_delivery(outcome).unwrap_err().kind(),
+                io::ErrorKind::BrokenPipe
+            );
+            assert!(replay.disconnected.get());
             let response = std::str::from_utf8(&writer.bytes).unwrap();
             assert!(response.starts_with("HTTP/1.1 200 OK\r\n"));
             assert!(!response.contains("\r\nTransfer-Encoding:"));
@@ -968,6 +999,35 @@ mod tests {
         let (result, bytes) = send(usize::MAX);
         result.unwrap();
         assert_eq!(bytes, frame.as_bytes());
+
+        let replay = Replay::default();
+        replay.stream_closed();
+        assert!(!replay.disconnected.get());
+        replay
+            .timing
+            .first_event
+            .set(Some(Duration::from_millis(1)));
+        replay.stream_closed();
+        assert!(replay.disconnected.get());
+
+        let replay = Replay::default();
+        let stream = Sse {
+            writer: Box::new(CompletionWriter {
+                fail_flush: true,
+                ..CompletionWriter::default()
+            }),
+            last_write: Instant::now(),
+        };
+        let err = replay.check_delivery(stream.finish()).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::ConnectionReset);
+        assert!(replay.disconnected.get());
+        let other = Replay::default();
+        assert!(
+            other
+                .check_delivery(Err(io::ErrorKind::OutOfMemory.into()))
+                .is_err()
+        );
+        assert!(!other.disconnected.get());
     }
 
     #[test]
