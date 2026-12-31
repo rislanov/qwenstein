@@ -607,6 +607,19 @@ pub(super) fn begin(
 ) -> io::Result<Replay> {
     session.prioritize_prompt_cache_request();
     let prefix_cuts = session.chat_prefix_cuts(boundaries);
+    let base = session.position();
+    if let Some(first) = session.restore_cancelled_prompt(prompt, prefix_cuts, key)? {
+        return Ok(Replay {
+            retry: Some((base, first)),
+            cached_tokens: prompt.len(),
+            advance: true,
+            new_owner: key.map(str::to_owned),
+            prefix_cuts,
+            commit_chat_end: true,
+            cache_source: "ram-active",
+            ..Replay::default()
+        });
+    }
     if let Some((cached_tokens, canonical, source)) =
         session.restore_ram_prompt(prompt, prefix_cuts, key)?
     {
@@ -673,7 +686,12 @@ pub(super) fn finish(
             || !replay.boolean_converted
             || session.saved_boolean_prefix().is_none()
         {
-            session.save_checkpoint()?;
+            if let Err(error) = session.save_checkpoint() {
+                if let Some((base, _)) = replay.retry {
+                    session.rollback_chat(base, None, replay.prefix_cuts, None)?;
+                }
+                return Err(error);
+            }
         }
         if session.ram_cache_active() {
             session.publish_ram_answer(replay.new_owner.as_deref())?;
@@ -689,7 +707,25 @@ pub(super) fn finish(
         }
         turns.committed_turns = turns.committed_turns.wrapping_add(1);
     } else if !complete && session.ram_cache_active() {
-        session.discard_ram_suffix()?;
+        if (replay.disconnected.get() && session.ram_checkpoints_active()) || replay.retry.is_some()
+        {
+            let base = replay.retry.map_or(replay.cached_tokens, |(base, _)| base);
+            let interrupted = replay
+                .disconnected
+                .get()
+                .then(|| replay.prediction.get())
+                .flatten();
+            session.rollback_chat(base, interrupted, replay.prefix_cuts, replay.new_owner)?;
+            if turns.replay_digest {
+                eprintln!(
+                    "qwenstein rollback position={} cache_bytes={}",
+                    session.position(),
+                    session.ram_cache_bytes()
+                );
+            }
+        } else {
+            session.discard_ram_suffix()?;
+        }
     }
     Ok(())
 }
@@ -725,14 +761,21 @@ pub(super) fn generate(
                     live.begin(base, suffix.len());
                 }
                 let prefill_started = Instant::now();
-                let first = session.prefill_http_prompt(
-                    suffix,
-                    reused,
-                    replay.capture_boolean_prefix,
-                    replay.prefix_cuts,
-                    || publish(Vec::new()),
-                )?;
-                replay.timing.prefill.set(prefill_started.elapsed());
+                let first = if let Some((_, first)) = replay.retry {
+                    debug_assert!(suffix.is_empty());
+                    first
+                } else {
+                    let first = session.prefill_http_prompt(
+                        suffix,
+                        reused,
+                        replay.capture_boolean_prefix,
+                        replay.prefix_cuts,
+                        || publish(Vec::new()),
+                    )?;
+                    replay.timing.prefill.set(prefill_started.elapsed());
+                    first
+                };
+                replay.prediction.set(Some((prompt.len(), first)));
                 if let Some(started) = replay.timing.started {
                     let elapsed = started.elapsed();
                     replay.timing.first_token.set(Some(elapsed));

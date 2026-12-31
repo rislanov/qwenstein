@@ -1,3 +1,44 @@
+type ReplayState = (
+    Vec<u32>,
+    [u8; 32],
+    [u8; 32],
+    Vec<u32>,
+    (usize, bool, String),
+    [u8; 32],
+);
+
+fn replay_state(s: &Session<'_>, staging: &prompt_cache::Staging) -> io::Result<ReplayState> {
+    use sha2::{Digest, Sha256};
+    let ctx = s.context.0.as_ptr();
+    let generation = s.generation.as_ref().unwrap();
+    let mut history = Sha256::new();
+    staging.stream_history(ctx, true, s.position(), |bytes| {
+        history.update(bytes);
+        Ok(())
+    })?;
+    let mut raw = staging.save(ctx, s.position())?;
+    // QvDev through n_miss_token. Keep position, GDN oldest
+    // and both QSA arrays restored by k_restore_cursor.
+    let split = raw.len() - 58 * 4;
+    for word in [1, 2, 3, 4, 5, 36, 57] {
+        raw[split + word * 4..split + word * 4 + 4].fill(0);
+    }
+    let anchor = generation
+        .adapt
+        .as_ref()
+        .unwrap()
+        .cache_anchor(ctx)?
+        .encode();
+    Ok((
+        generation.tokens.clone(),
+        history.finalize().into(),
+        Sha256::digest(raw).into(),
+        snapshot_counts(ctx)?,
+        s.adapt_journal(),
+        Sha256::digest(anchor).into(),
+    ))
+}
+
 /// Replay the distinct rendered histories in the HTTP matrix. No server, disk
 /// cache or state from a previous arm is available to either reference.
 #[test]
@@ -5,7 +46,6 @@
 fn tool_cache_replay() -> io::Result<()> {
     use crate::{chat_wire::ChatRequest, protocol::Tokenizer};
     use serde_json::{Value, json};
-    use sha2::{Digest, Sha256};
 
     // Full-vocabulary KL(matched || single prompt) in f64, without truncation.
     fn compare_row(a: &[u32], b: &[u32]) -> (f64, f64, bool) {
@@ -120,35 +160,7 @@ fn tool_cache_replay() -> io::Result<()> {
                     assert_eq!(s.position(), 0);
                     let ctx = s.context.0.as_ptr();
                     let staging = prompt_cache::Staging::for_context(ctx, usize::MAX)?.unwrap();
-                    let state = |s: &Session<'_>| -> io::Result<_> {
-                        let generation = s.generation.as_ref().unwrap();
-                        let mut history = Sha256::new();
-                        staging.stream_history(ctx, true, s.position(), |bytes| {
-                            history.update(bytes);
-                            Ok(())
-                        })?;
-                        let mut raw = staging.save(ctx, s.position())?;
-                        // QvDev through n_miss_token. Keep position, GDN oldest
-                        // and both QSA arrays restored by k_restore_cursor.
-                        let split = raw.len() - 58 * 4;
-                        for word in [1, 2, 3, 4, 5, 36, 57] {
-                            raw[split + word * 4..split + word * 4 + 4].fill(0);
-                        }
-                        let anchor = generation
-                            .adapt
-                            .as_ref()
-                            .unwrap()
-                            .cache_anchor(ctx)?
-                            .encode();
-                        Ok((
-                            generation.tokens.clone(),
-                            history.finalize(),
-                            Sha256::digest(raw),
-                            snapshot_counts(ctx)?,
-                            s.adapt_journal(),
-                            Sha256::digest(anchor),
-                        ))
-                    };
+                    let state = |s: &Session<'_>| replay_state(s, &staging);
                     let mut first = if arm == "cold" {
                         s.prefill_http_prompt(&ids, false, false, next_cuts, || Ok(()))?
                     } else {

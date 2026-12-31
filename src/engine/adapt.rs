@@ -621,6 +621,11 @@ impl Adaptive {
             publish.boundary = 0;
             self.queue_recorded(ctx, arena, Some(publish))?;
             self.advance(ctx, 0, true)?;
+            // Physical reconstruction runs at zero. Preserve the logical
+            // publication boundary for subsequent cache anchors.
+            if let Some(last) = self.cache_rounds.as_mut().and_then(|r| r.last_mut()) {
+                last.boundary = round.boundary;
+            }
         }
         set_counts(ctx, &saved.counts)?;
         self.policy.clone_from(&saved.policy);

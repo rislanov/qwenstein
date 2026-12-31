@@ -317,6 +317,10 @@
       "level": 3
     },
     {
+      "name": "runtime::engine::generation::cancelled_prompt_replay",
+      "level": 3
+    },
+    {
       "name": "runtime::engine::generation::tool_cache_replay",
       "level": 3
     },

@@ -2631,3 +2631,6 @@ include!("tests/warm_prefill.rs");
 
 #[cfg(test)]
 include!("tests/tool_replay.rs");
+
+#[cfg(test)]
+include!("tests/cancel_replay.rs");

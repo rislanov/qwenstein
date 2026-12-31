@@ -134,7 +134,189 @@ pub(super) struct Match {
     pub(super) preferred: bool,
 }
 
+// The server serializes turns. Rewinding restores the mutable tail and cursors,
+// leaving append-only KV and completed index groups intact until the next write.
+// This point must be consumed or dropped before that write, never parked or flushed.
+struct Retry {
+    point: Point,
+    ids: Vec<u32>,
+    owner: Option<String>,
+    cuts: [usize; 2],
+    first: u32,
+}
+
+impl Retry {
+    fn bytes(&self) -> usize {
+        self.point.bytes()
+            + self.ids.capacity() * size_of::<u32>()
+            + self.owner.as_ref().map_or(0, String::capacity)
+    }
+}
+
+impl RamCache {
+    fn detach_prompt(
+        &mut self,
+        tokens: &[u32],
+        base: usize,
+        (end, first): (usize, u32),
+        cuts: [usize; 2],
+        owner: Option<String>,
+    ) -> Option<Retry> {
+        // Keep the existing path for short suffixes after a reusable cut or turn.
+        let frontier = cuts.into_iter().fold(base, usize::max);
+        if end.saturating_sub(frontier) < 1024
+            || end > tokens.len()
+            || (base != 0 && !self.live.iter().any(|p| p.position == base))
+        {
+            return None;
+        }
+        let index = self
+            .live
+            .iter()
+            .position(|p| p.kind == Kind::Prompt && p.position == end)?;
+        let additional = size_of_val(&tokens[..end]) + owner.as_ref().map_or(0, String::capacity);
+        if self.bytes().saturating_add(additional) > usable(self.limit, (self.available)()) {
+            return None;
+        }
+        let mut ids = Vec::new();
+        ids.try_reserve_exact(end).ok()?;
+        ids.extend_from_slice(&tokens[..end]);
+        Some(Retry {
+            point: self.live.remove(index),
+            ids,
+            owner,
+            cuts,
+            first,
+        })
+    }
+
+    fn take_retry(
+        &mut self,
+        prompt: &[u32],
+        cuts: [usize; 2],
+        owner: Option<&str>,
+    ) -> Option<Retry> {
+        let retry = self.retry.take()?;
+        (retry.owner.as_deref() == owner
+            && retry.cuts == cuts
+            && retry.ids == prompt
+            && self.bytes().saturating_add(retry.bytes()) <= usable(self.limit, (self.available)()))
+        .then_some(retry)
+    }
+}
+
+impl Session<'_> {
+    // Loading a RAM point also replaces the native recovery checkpoint. Reload
+    // the former frontier if a retry fails, including a second disconnect.
+    fn load_retry_frontier(&mut self, position: usize) -> io::Result<()> {
+        if position == 0 {
+            return self.reset();
+        }
+        let ctx = self.context.0.as_ptr();
+        checkpoint(&self.context, RESET, 0)?;
+        let generation = self.generation()?;
+        let cache = generation.ram_cache.as_mut().unwrap();
+        let point = cache
+            .live
+            .iter()
+            .rev()
+            .find(|p| p.position == position)
+            .ok_or_else(|| io::Error::other("missing retry frontier"))?;
+        if let (Some(adapt), ExpertSource::Arena(arena), Some(saved)) = (
+            &mut generation.adapt,
+            &generation.experts,
+            point.adapt.as_ref(),
+        ) {
+            adapt.load_cache_anchor(ctx, arena, saved, position)?;
+        }
+        cache.staging.load(ctx, position, &point.state)?;
+        generation.tokens.truncate(position);
+        cache.truncate(position);
+        generation.saved = Some(position);
+        generation.saved_boolean_prefix = false;
+        generation.clear_prefill_replay();
+        Ok(())
+    }
+
+    fn restore_retry_base(&mut self, base: usize) -> io::Result<()> {
+        if let Err(error) = self.load_retry_frontier(base) {
+            // Never leave the tentative prompt addressable after a failed rollback.
+            self.reset()?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn damage_retry_for_test(&mut self) {
+        let cache = self.generation().unwrap().ram_cache.as_mut().unwrap();
+        cache.retry.as_mut().unwrap().point.state.pop();
+    }
+
+    pub(crate) fn restore_cancelled_prompt(
+        &mut self,
+        prompt: &[u32],
+        cuts: [usize; 2],
+        owner: Option<&str>,
+    ) -> io::Result<Option<u32>> {
+        let generation = self.generation()?;
+        let Some(cache) = &mut generation.ram_cache else {
+            return Ok(None);
+        };
+        let Some(retry) = cache.take_retry(prompt, cuts, owner) else {
+            return Ok(None);
+        };
+        let base = generation.tokens.len();
+        if !prompt.starts_with(&generation.tokens)
+            || retry.point.adapt.is_some() != generation.adapt.is_some()
+            || (base != 0 && !cache.live.iter().any(|p| p.position == base))
+        {
+            return Ok(None);
+        }
+        // detach_prompt removed exactly one live point, leaving capacity for it.
+        cache.live.push(retry.point);
+        if let Err(error) = self.load_retry_frontier(prompt.len()) {
+            self.restore_retry_base(base)?;
+            return Err(error);
+        }
+        // Reuse the capacity reserved for the session, including decode.
+        self.generation()?
+            .tokens
+            .extend_from_slice(&retry.ids[base..]);
+        Ok(Some(retry.first))
+    }
+
+    pub(crate) fn rollback_chat(
+        &mut self,
+        base: usize,
+        interrupted: Option<(usize, u32)>,
+        cuts: [usize; 2],
+        owner: Option<String>,
+    ) -> io::Result<()> {
+        let generation = self.generation()?;
+        let retry = interrupted.and_then(|prediction| {
+            generation.ram_cache.as_mut()?.detach_prompt(
+                &generation.tokens,
+                base,
+                prediction,
+                cuts,
+                owner,
+            )
+        });
+        if generation.saved.unwrap_or(0) != base {
+            self.restore_retry_base(base)?;
+        } else {
+            self.discard_ram_suffix()?;
+        }
+        if let Some(cache) = &mut self.generation()?.ram_cache {
+            cache.retry = retry;
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct RamCache {
+    retry: Option<Retry>,
     pub(super) staging: prompt_cache::Staging,
     pub(super) live: Vec<Point>,
     pub(super) stored: VecDeque<Entry>,
@@ -238,6 +420,7 @@ impl RamCache {
     pub(super) fn new(staging: prompt_cache::Staging, limit: usize) -> Self {
         Self {
             staging,
+            retry: None,
             live: Vec::new(),
             stored: VecDeque::new(),
             owner: None,
@@ -250,7 +433,8 @@ impl RamCache {
     }
 
     pub(super) fn bytes(&self) -> usize {
-        self.live.capacity() * size_of::<Point>()
+        self.retry.as_ref().map_or(0, Retry::bytes)
+            + self.live.capacity() * size_of::<Point>()
             + self.live.iter().map(Point::bytes).sum::<usize>()
             + self.stored.iter().map(Entry::bytes).sum::<usize>()
             + self.owner.as_ref().map_or(0, String::capacity)
@@ -261,6 +445,9 @@ impl RamCache {
             return false;
         }
         while self.bytes().saturating_add(additional) > usable(self.limit, (self.available)()) {
+            if self.retry.take().is_some() {
+                continue;
+            }
             let ordinary = oldest_ordinary(&self.stored);
             let live = self
                 .live
@@ -1021,4 +1208,54 @@ fn full_ram_fixed() -> io::Result<()> {
         assert_eq!(session.recovery_attempts()?, (0, 0));
         Ok(())
     })
+}
+
+#[test]
+fn cancelled_point_requires_exact_next_request_and_headroom() {
+    let ids = vec![42; 2048];
+    let mut cache = policy_cache();
+    cache.limit = 1 << 20;
+    let stage = |cache: &mut RamCache| {
+        cache.live.push(policy_point(ids.len(), Kind::Prompt));
+        cache.retry = cache.detach_prompt(&ids, 0, (ids.len(), 17), [0; 2], Some("a".into()));
+        cache.truncate(0);
+    };
+    assert!(
+        cache
+            .detach_prompt(&ids, 0, (ids.len(), 17), [0; 2], None)
+            .is_none()
+    );
+    for edit in [0, ids.len() - 1] {
+        stage(&mut cache);
+        let mut changed = ids.clone();
+        changed[edit] += 1;
+        assert!(cache.take_retry(&changed, [0; 2], Some("a")).is_none());
+        assert!(cache.take_retry(&ids, [0; 2], Some("a")).is_none());
+    }
+    for (owner, cuts) in [(None, [0; 2]), (Some("b"), [0; 2]), (Some("a"), [0, 1024])] {
+        stage(&mut cache);
+        assert!(cache.take_retry(&ids, cuts, owner).is_none());
+    }
+    stage(&mut cache);
+    let retained = cache.bytes();
+    assert!(retained > size_of_val(ids.as_slice()));
+    let hit = cache.take_retry(&ids, [0; 2], Some("a")).unwrap();
+    assert_eq!(hit.first, 17);
+    assert!(cache.bytes() < retained);
+    stage(&mut cache);
+    cache.available = || FREE_FLOOR - 1;
+    assert!(cache.take_retry(&ids, [0; 2], Some("a")).is_none());
+    stage(&mut cache);
+    assert!(cache.retry.is_none());
+    cache.available = || FREE_FLOOR;
+    cache.limit = retained - 1;
+    stage(&mut cache);
+    assert!(cache.retry.is_none());
+    cache.limit = 1 << 20;
+    cache.live.push(policy_point(ids.len(), Kind::Prompt));
+    assert!(
+        cache
+            .detach_prompt(&ids, 512, (ids.len(), 17), [0; 2], None)
+            .is_none()
+    );
 }

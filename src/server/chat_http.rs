@@ -44,6 +44,9 @@ struct RequestTiming {
 
 #[derive(Default)]
 struct Replay {
+    retry: Option<(usize, u32)>,
+    prediction: std::cell::Cell<Option<(usize, u32)>>,
+    disconnected: std::cell::Cell<bool>,
     cached_tokens: usize,
     new_owner: Option<String>,
     advance: bool,
@@ -345,6 +348,9 @@ fn handle(
         );
     }
     let replay = Replay {
+        // An active turn can skip processing cuts during prefill. Match
+        // the actual request boundaries when checking a cancelled retry.
+        prefix_cuts: session.chat_prefix_cuts(boundaries),
         boolean_converted: mode == crate::protocol::BareBooleanMode::Compatible
             && matches.load(std::sync::atomic::Ordering::Relaxed) != 0,
         ..replay
@@ -433,6 +439,7 @@ fn complete_request(
                 io::ErrorKind::BrokenPipe
                 | io::ErrorKind::ConnectionReset
                 | io::ErrorKind::ConnectionAborted => {
+                    replay.disconnected.set(true);
                     eprintln!(
                         "qwenstein {}: stream closed at position {}",
                         meta.request_id,
