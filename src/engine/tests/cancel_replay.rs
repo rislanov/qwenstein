@@ -44,6 +44,8 @@ fn cancelled_prompt_replay() -> io::Result<()> {
                 assert_eq!(logits.len(), VOCAB);
                 s.capture_ram_point(CachePoint::Prompt)?;
                 let prompt = s.generation()?.tokens.clone();
+                // Compare the unanchored journal across all three schedules as well.
+                let original = state(s)?;
                 let mut predictions = vec![first];
                 if cancel {
                     for count in [1, 7, 33] {
@@ -67,8 +69,14 @@ fn cancelled_prompt_replay() -> io::Result<()> {
                         first = hit.unwrap();
                         assert_eq!(s.position(), prompt.len());
                     }
+                } else {
+                    // A RAM load installs a recovery anchor at the prompt. Save at
+                    // that same cursor in both references to compare journal deltas.
+                    s.save_checkpoint()?;
                 }
                 let pre = state(s)?;
+                assert_eq!(pre.4.0, 0, "no migrations after the new anchor");
+                assert_eq!(original.5, pre.5, "complete migration history and policy");
                 if cancel {
                     // An incomplete snapshot must fail closed, restoring the previous
                     // frontier before any future prefill writes to resident history.
@@ -117,7 +125,15 @@ fn cancelled_prompt_replay() -> io::Result<()> {
                 )?;
                 let follow = s.prefill_prompt_with_reuse(&[220, 221, 222], true, || Ok(()))?;
                 predictions.push(follow);
-                Ok((predictions, logits, routes, pre, committed, state(s)?))
+                Ok((
+                    predictions,
+                    logits,
+                    routes,
+                    pre,
+                    committed,
+                    state(s)?,
+                    original,
+                ))
             })
         };
         let control = run(true, false)?;
@@ -126,6 +142,7 @@ fn cancelled_prompt_replay() -> io::Result<()> {
             assert!(control.1 == actual.1, "full prefill and decode logits");
             assert!(control.2 == actual.2, "expert routes");
             for (phase, a, b) in [
+                ("unanchored", &control.6, &actual.6),
                 ("prefill", &control.3, &actual.3),
                 ("commit", &control.4, &actual.4),
                 ("follow", &control.5, &actual.5),
