@@ -527,3 +527,7 @@ tools/prefill/test_group_workspace.py,test_group_workspace.GroupTests.test_no_do
 tools/prefill/test_group_workspace.py,test_group_workspace.GroupTests.test_barriers_and_maps,0,local,pass,ordinary
 tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_host_offsets,0,local,pass,ordinary
 tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_short_steps_and_empty_references,0,local,pass,ordinary
+lib,runtime::engine::profile::profile_fixed,optional,"pinned model, private profile tape and exclusive GPU",pass,diagnostic
+tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_paired_order_and_modes,0,local,pass,ordinary
+tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_shapes_and_mismatch,0,local,pass,ordinary
+tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_bypass_or_retry,0,local,pass,ordinary

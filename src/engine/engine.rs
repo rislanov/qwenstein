@@ -16,6 +16,9 @@ use generation::Generation;
 mod gates;
 #[path = "phase_profile.rs"]
 pub(super) mod phase_profile;
+#[cfg(test)]
+#[path = "tests/profile.rs"]
+mod profile;
 #[path = "route_log.rs"]
 mod route_log;
 
