@@ -39,6 +39,12 @@ Run the [offline checks](tests/README.md) from a clean checkout with Python 3.12
 
 You can submit a PR without running hardware tests. Report the results of the checks you ran and explain why you skipped any others. If hardware validation is required, the PR may remain open until a maintainer can verify the change.
 
+## Maintaining the architecture guide
+
+If a change affects the request path, memory ownership, CPU/GPU scheduling, expert placement or recovery, update the affected sections and diagrams in the [architecture guide](docs/architecture.md) in the same PR. Explain what changes for a request and why. Distinguish the default path from optional modes and released builds.
+
+Check the description against the implementation and relevant tests. Preview the affected Mermaid diagrams in all three languages. Keep node IDs, branches, thresholds and links to code in sync. Internal refactoring needs a documentation change only if the explanation or a link becomes inaccurate.
+
 ## Before opening a pull request
 
 - Keep the PR focused on one problem. Explain the change and include a reproducer or test for bug fixes. Write code, comments and PRs in English.

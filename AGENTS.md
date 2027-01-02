@@ -23,6 +23,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before editing. Write code, comments and
 - Register new or renamed tests in [the inventory](tests/inventory/README.md) via `tests/inventory/manifest.csv`.
 - Keep Level 1–3 names and levels in `tests/selectors/cases.json` in sync with the manifest. Update `inputs.lock.json` only when the pinned inputs change.
 - Keep English, Russian and Serbian READMEs and guides in sync. Flag missing translations in the PR.
+- When behavior or ownership changes, [update the architecture guide and diagrams](CONTRIBUTING.md#maintaining-the-architecture-guide) in the same PR.
 - If a PR or optimization produces new measurements for a metric in the main README, update the figures, conclusions and links to results in all three languages in the same PR. If the runs are not comparable, keep the existing figures and explain the differences in the PR.
 - Keep generated plans and agent notes out of commits. Disclose substantial AI assistance in the PR.
 
