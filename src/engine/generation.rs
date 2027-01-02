@@ -1623,6 +1623,15 @@ impl<'a> Session<'a> {
         if warm_mode != 0 {
             unsafe { ffi::qw_warm_mode(self.context.0.as_ptr(), warm_mode) };
         }
+        // Only the batched path produces layer records. Never log tokens or prompts.
+        use std::io::Write as _;
+        let trace = route_count.is_none()
+            && prefill_trace_enabled()
+            && self.uses_prefill_jobs(BATCH_PREFILL_MIN);
+        let end = base + ids.len();
+        if trace {
+            let _ = io::stderr().write_all(format!("QWPF1 begin {base} {end}\n").as_bytes());
+        }
         let result = self.with_prefill_routes(|session| {
             if route_count.is_some() {
                 // The diagnostic file records each input's routes in evaluation order.
@@ -1639,7 +1648,6 @@ impl<'a> Session<'a> {
             }
             let mut next = 0;
             let chunk_size = session.prefill_chunk_size();
-            let end = base + ids.len();
             let boundaries = cuts.into_iter().filter(|&cut| cut > base && cut < end);
             let last_cut = boundaries.clone().last().unwrap_or(base);
             let capture_at = (capture_prefix && base == 0 && end - last_cut >= chunk_size)
@@ -1666,6 +1674,25 @@ impl<'a> Session<'a> {
                         session.save_checkpoint()?;
                         session.generation()?.saved_boolean_prefix = true;
                     }
+                    if trace {
+                        let cut = pos == boundary && pos < end;
+                        // The RAM marker covers in-loop snapshots. Cuts and request end
+                        // are unconditional barriers, even if the cache declines a save.
+                        let snapshot = session
+                            .generation
+                            .as_ref()
+                            .and_then(|g| g.ram_cache.as_ref())
+                            .is_some_and(|cache| {
+                                cache.live.iter().any(|point| point.position == pos)
+                            });
+                        let marker = format!(
+                            "QWPF1 step {pos} {} {} {}\n",
+                            u8::from(cut),
+                            u8::from(snapshot),
+                            u8::from(capture_at == Some(pos))
+                        );
+                        let _ = io::stderr().write_all(marker.as_bytes());
+                    }
                 }
                 if boundary < end {
                     session.capture_ram_point(CachePoint::Cut(cuts))?;
@@ -1683,6 +1710,9 @@ impl<'a> Session<'a> {
         }
         if result.is_ok() {
             self.capture_ram_point(CachePoint::Prompt)?;
+            if trace {
+                let _ = io::stderr().write_all(format!("QWPF1 end {end}\n").as_bytes());
+            }
         } else {
             let restored = if base == 0 {
                 self.reset()

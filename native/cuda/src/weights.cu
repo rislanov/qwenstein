@@ -565,7 +565,7 @@ int qw_lease_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease, size_t writ
                 if (qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + bytes * slot, ctx.copy) != QW_OK)
                     return cuda_failed(ctx);
                 lease.replaced_reference[pool].set(slot);
-                if (lease.warm == WarmMode::observe) {
+                if (lease.warm == WarmMode::observe || (ctx.config.flags & QW_FLAG_PREFILL_TRACE)) {
                     ++lease.reference_copies;
                     lease.reference_bytes += 2 * QW_GATE_BYTES[pool] + QW_DOWN_BYTES[pool];
                 }
@@ -609,7 +609,10 @@ int qw_restore_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease) {
                 (target >= lease.written_end ||
                  (ctx.baseline_resident_device && target + bytes <= lease.memory))) continue;
             if (qw_copy_prefill_expert(ctx, layer, expert, target, ctx.copy) != QW_OK) return cuda_failed(ctx);
-            if (lease.warm != WarmMode::off) {
+            if (lease.warm != WarmMode::off || (ctx.config.flags & QW_FLAG_PREFILL_TRACE)) {
+                // Occupied slots intersecting the write range are distinct from
+                // those restored only because reference placement changed.
+                if (target < lease.written_end && target + bytes > lease.memory) ++lease.overlapping_slots;
                 ++lease.restore_copies;
                 lease.restore_bytes += 2 * QW_GATE_BYTES[pool] + QW_DOWN_BYTES[pool];
             }

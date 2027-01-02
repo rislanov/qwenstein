@@ -36,6 +36,11 @@ const DECODE_ONLY: u32 = 1 << 15;
 const FITTED_HC0: u32 = 1 << 16;
 const COMPACT: u32 = 1 << 17;
 const FORCE_FALLBACK: u32 = 1 << 18;
+const PREFILL_TRACE: u32 = 1 << 19;
+
+fn prefill_trace_enabled() -> bool {
+    std::env::var_os("QWENSTEIN_ENGINE_PREFILL_TRACE").is_some_and(|value| value == "1")
+}
 
 fn fixed_wddm_reserve(capacity: u32) -> u64 {
     if capacity == 4096 {
@@ -394,6 +399,9 @@ impl Context {
         }
         if std::env::var_os("QWENSTEIN_ENGINE_PREFILL_CPU_TIME").is_some_and(|value| value == "1") {
             flags |= PREFILL_CPU_TIME;
+        }
+        if prefill && prefill_trace_enabled() {
+            flags |= PREFILL_TRACE;
         }
         if rollback {
             flags |= WINDOW_ROLLBACK;

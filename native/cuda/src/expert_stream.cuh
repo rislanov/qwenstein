@@ -41,6 +41,7 @@ struct PrefillExpertLease {
     WarmMode warm{};
     size_t reference_bytes{}, restore_bytes{};
     unsigned reference_copies{}, unused_reference{}, restore_copies{};
+    unsigned overlapping_slots{};
 };
 
 int qw_lease_prefill_experts(qw_ctx&, PrefillExpertLease&, size_t write_bytes);

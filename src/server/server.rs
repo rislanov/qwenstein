@@ -108,7 +108,7 @@ fn check_server_setting(name: &OsStr) -> io::Result<()> {
     match suffix {
         "LIB_DIR" | "BARE_BOOLEAN" | "GEOMETRY" | "AUTO_VRAM" | "TELEMETRY_PORT"
         | "PREFILL_RETRY" | "CACHE_RAM" | "CACHE_DISK" | "CACHE_DIR" | "CACHE_IDLE_SAVE"
-        | "AGENT_API" | "REPLAY_IDS" | "PREFILL_CPU_TIME" => Ok(()),
+        | "AGENT_API" | "REPLAY_IDS" | "PREFILL_CPU_TIME" | "PREFILL_TRACE" => Ok(()),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("unsupported server setting {name}, remove it"),
@@ -202,6 +202,7 @@ fn response_compatibility_policy() {
         "QWENSTEIN_ENGINE_GEOMETRY",
         "QWENSTEIN_ENGINE_AUTO_VRAM",
         "QWENSTEIN_ENGINE_PREFILL_RETRY",
+        "QWENSTEIN_ENGINE_PREFILL_TRACE",
     ] {
         check_server_setting(OsStr::new(setting)).unwrap();
     }

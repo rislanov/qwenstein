@@ -1,4 +1,5 @@
 #include "prefill_stream.cuh"
+#include "prefill_trace.hpp"
 #include "c2.cuh"
 #include "doorbell.cuh"
 #include "expert_stream.cuh"
@@ -115,6 +116,8 @@ __global__ void merge_experts(const qw_route_observation* routes, const int32_t*
 
 struct QvMoeStream {
     PrefillExpertLease lease;
+    std::unique_ptr<PrefillTrace> trace;
+    size_t trace_written{};
     HostRouting* host{};
     MoePrefillOrder indexed{};
     qw_route_observation* routes{};
@@ -312,6 +315,11 @@ int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
         if (slot.layer != layer || w.host->classes[slot.expert] != MoeStream) continue;
         slots[n++] = i;
         assigned[slot.expert] = true;
+        if (w.trace) {
+            auto& action = w.trace->layers[layer].actions[slot.expert];
+            // A ring hit consumes a previously counted prefetch. Reject unexpected reuse.
+            action = action == 'p' ? 'h' : '!';
+        }
     }
     if (n) {
         const int status = project_ring(ctx, w, layer, batch++, slots, n);
@@ -322,6 +330,12 @@ int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
     for (int expert = 0; expert < QW_EXPERTS; ++expert) {
         if (assigned[expert] || w.host->classes[expert] != MoeStream) continue;
         const int index = begin + (batch % 2) * bank_slots + n;
+        if (w.trace) {
+            const auto& slot = ring[index];
+            auto& action = w.trace->layers[layer].actions[expert];
+            const bool hit = slot.layer == layer && slot.expert == expert;
+            action = action == '-' && !hit ? 'd' : '!';
+        }
         const int status = copy_slot(ctx, ring[index], layer, expert);
         if (status != QW_OK) return status;
         slots[n++] = index;
@@ -339,6 +353,11 @@ int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
 int qw_prefill_stream_prepare(qw_ctx& ctx) {
     auto stream = std::unique_ptr<QvMoeStream>(new (std::nothrow) QvMoeStream{});
     if (!stream) return QW_ENOMEM;
+    if (ctx.config.flags & QW_FLAG_PREFILL_TRACE) {
+        static_assert(QW_LAYERS == 40 && QW_EXPERTS == 256);
+        stream->trace.reset(new (std::nothrow) PrefillTrace{});
+        if (!stream->trace) return QW_ENOMEM;
+    }
     stream->shared_ring = qw_shared_prefill_ring(ctx.config);
     if (cudaHostAlloc(&stream->host, sizeof(HostRouting), cudaHostAllocDefault) != cudaSuccess) return QW_ENOMEM;
     for (int pool = 0; pool < stream->ring_count(); ++pool) {
@@ -456,9 +475,14 @@ int qw_open_prefill_stream(qw_ctx& ctx, int rows, QvMoeStream** out) {
     const bool warm = rows >= 64 && stream->capacity < ordinary_rows && ctx.host_position != 0
         && ctx.saved && ctx.saved_position == ctx.host_position && ctx.baseline_host_experts_device;
     lease.warm = warm ? stream->warm_mode : WarmMode::off;
-    if (lease.warm != WarmMode::off) {
+    if (lease.warm != WarmMode::off || stream->trace) {
         lease.reference_copies = lease.unused_reference = lease.restore_copies = 0;
         lease.reference_bytes = lease.restore_bytes = 0;
+        lease.overlapping_slots = 0;
+    }
+    if (stream->trace) {
+        stream->trace->reset();
+        stream->trace_written = write_bytes;
     }
     const int status = qw_lease_prefill_experts(ctx, stream->lease, write_bytes);
     if (status != QW_OK) return status;
@@ -494,6 +518,15 @@ int qw_close_prefill_stream(qw_ctx& ctx, QvMoeStream* state) {
     return status;
 }
 
+void qw_emit_prefill_trace(const qw_ctx& ctx, const QvMoeStream& w) {
+    if (w.trace) {
+        w.trace->emit(ctx.host_position, w.n, w.capacity, ctx.prefill_lease_bytes, w.trace_written,
+                      ctx.budget.expert_budget_bytes, ctx.budget.slots_per_pool,
+                      w.lease.reference_bytes, w.lease.restore_bytes, w.lease.reference_copies,
+                      w.lease.restore_copies, w.lease.overlapping_slots);
+    }
+}
+
 int qw_prefill_stream_prefetch(qw_ctx& ctx, QvMoeStream& w, int layer) {
     if (layer >= QW_LAYERS) return QW_OK;
     // The former resident set is available before next-layer activations.
@@ -505,6 +538,8 @@ int qw_prefill_stream_prefetch(qw_ctx& ctx, QvMoeStream& w, int layer) {
     for (int expert = 0; expert < QW_EXPERTS && slot < end; ++expert) {
         if (ctx.baseline_resident_device && !ctx.baseline_resident[layer][expert]) continue;
         if (resident[expert] < 0 || w.lease.table[layer][expert] >= 0) continue;
+        // A fresh ring is opened per chunk and each layer is prefetched once.
+        if (w.trace) w.trace->layers[layer].actions[expert] = 'p';
         const int status = copy_slot(ctx, ring[slot++], layer, expert);
         if (status != QW_OK) return status;
     }
@@ -549,6 +584,13 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
         !read(&w.host->error, &ctx.dev->err, sizeof(w.host->error)) || cudaStreamSynchronize(stream) != cudaSuccess)
         return QW_ECUDA;
     if (w.host->error != QW_OK) return static_cast<int>(w.host->error);
+
+    if (w.trace) {
+        auto& row = w.trace->layers[layer];
+        row.nt = cpu_threshold;
+        std::memcpy(row.counts, w.host->counts, sizeof(row.counts));
+        for (int i = 0; i < QW_EXPERTS; ++i) row.classes[i] = char('0' + w.host->classes[i]);
+    }
 
     bool copied_reference = false;
     if (w.lease.warm != WarmMode::off) {

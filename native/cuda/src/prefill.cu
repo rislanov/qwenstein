@@ -415,6 +415,7 @@ int qw_prefill_with_nt(qw_ctx* ctx, const qw_token_input* rows, int n, int all_l
         status = forward(*ctx, work, *moe_stream, n, all_logits != 0, callback, user, *out, nullptr, nt_override);
     if (qw_close_prefill_stream(*ctx, moe_stream) != QW_OK) status = QW_ECUDA;
     if (status == QW_OK) {
+        if (ctx->config.flags & QW_FLAG_PREFILL_TRACE) qw_emit_prefill_trace(*ctx, *moe_stream);
         ctx->host_position += n;
         work.head_frontier = ctx->host_position;
         ctx->state_dirty = false;
