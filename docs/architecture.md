@@ -114,7 +114,12 @@ With the bundled profile the server automatically tries fitted A2, the adaptive 
 
 [Each A2 round](../src/engine/adapt.rs) covers four decode tokens and discounts older counts. A candidate must be used in two consecutive rounds and outscore the resident it would replace by more than 0.5. At most eight swaps per round are scheduled across the model, subject to compatible spare slots. The old table remains usable during the copy. [CUDA events](../native/cuda/src/weights.cu) order publication and protect slots from early reuse.
 
-In [fitted A2](../src/engine/generation.rs), the startup profile is fitted to the GPU budget before setting aside spare slots. This static plan fixes the arithmetic grouping. Only decode drives adaptation in this mode. A newly resident expert can run on the GPU and still contribute to the original CPU sum. Conversely, the GPU can read a displaced reference expert through [mapped host memory](../native/cuda/src/moe_hits.cu). [The merge code](../native/cuda/src/moe_shared.cu) preserves the reference order.
+Moving an expert should not change the answer. Floating-point sums depend on the order of addition, and the CPU and GPU kernels can round differently. [Fitted A2](../src/engine/generation.rs) therefore keeps two separate records.
+
+- **The reference plan** is set at startup, when the profile is fitted to the GPU budget and before spare slots are set aside. It assigns each expert to the CPU sum or the GPU sum and does not change during the session.
+- **The current slots** show which weights are in VRAM now. Swaps change only this record. In this mode only decode drives them.
+
+Suppose an expert from the CPU sum moves into VRAM. The GPU computes it with a [kernel that follows the CPU arithmetic](../native/cuda/src/moe_hits.cu), and the result still goes into the CPU sum. In the opposite case an expert from the GPU sum loses its slot. The GPU then reads its weights through mapped host memory. The [merge code](../native/cuda/src/moe_shared.cu) adds the two sums in the same order every time. This covers swaps within a session. A different startup plan can still change the output.
 
 In the [swap-cap pilot](experiments/README.md), fewer misses coincided with slower decode in one pair. Miss counts alone cannot establish a speedup.
 

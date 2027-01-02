@@ -8,6 +8,8 @@
 
 Qwenstein is a local inference server with an OpenAI-compatible API for one coding agent. Qwen4-35B-A3B uses a mixture of experts (MoE). For each token, the model selects a few specialized networks called experts. Qwenstein keeps the most frequently used experts in VRAM and splits the work between the CPU and GPU.
 
+Qwenstein is also an open R&D project. We test ideas from papers and other inference engines on an RTX 4070 Ti with 12 GB of VRAM and publish the results, including the failures. [Experiment log](docs/experiments/README.md)
+
 | RTX 4070 Ti 12 GB | 128K context | 256K context |
 |---|---:|---:|
 | Prompt processing, tokens/s | **2,022** | **1,968** |
@@ -16,6 +18,7 @@ Qwenstein is a local inference server with an OpenAI-compatible API for one codi
 Medians of six cold runs on synthetic prompts that nearly filled each window. We built Qwenstein from source at [`13a31a0`](bench/aa/current/schedule.json) and used a Core i5-14600KF with 64 GB DDR5. [Raw numbers](bench/aa/current/noise.csv) · [Method](bench/README.md)
 
 - **Prefix reuse.** In a synthetic test with a nearly full 256K window, the active cache supplied 261,743 tokens and the server processed 52 new tokens. With thinking off, the median time to the first visible text was **0.49 s**.
+- **Fast retry after a disconnect.** When a reply was cut off during streaming, an immediate, identical retry at 256K showed its first text in **0.05 s instead of 92 s**. These are medians of [six paired runs](https://github.com/rislanov/qwenstein/pull/62) with a 174,843-token prompt. A new long prompt still has to be processed in full. This works in builds from current source and is absent from the 0.1.0 ZIPs.
 - **Streaming and tool calls.** Use OpenCode or another client that supports OpenAI Chat Completions.
 - **Live monitoring.** Track generation speed, memory use and GPU load in the [browser or terminal](#qwenstein-live).
 
@@ -184,6 +187,8 @@ $reply.choices[0].message.content
 
 ## How it works
 
+**[Full walkthrough with diagrams](docs/architecture.md)** · memory budget, request path, CPU/GPU handoff and recovery
+
 The model does not fit in 12 GB of VRAM. Attention, recurrent state and routing stay on the GPU. Experts are split between VRAM and system RAM. During generation each processor computes the experts it holds.
 
 ```mermaid
@@ -208,7 +213,7 @@ flowchart TB
 - **The GPU hands work to the CPU directly.** A CUDA kernel writes the inputs for missing experts to memory that both processors can see, then raises a flag. CPU workers compute the experts and raise another flag when done. [GPU side](native/cuda/src/doorbell.cu) · [CPU side](src/cpu/cpu_pool.rs)
 - **Expert placement follows the conversation.** During generation the engine reviews placement every four tokens and swaps at most eight experts. An expert must be in demand in two consecutive reviews and clearly ahead of the one it replaces. In a fixed pre-release test at 128K this raised generation from 62.0 to 75.4 tokens/s. [Code](src/engine/adapt.rs)
 - **Long prompts are processed in chunks.** For experts outside VRAM, the default split depends on how many rows in the chunk use each expert. The CPU handles up to 16 rows per expert. Above that threshold, the GPU handles all rows for that expert. [Code](native/cuda/src/moe_sort.cu)
-- **Interrupted answers stay out of the history.** When the server detects a disconnect during streaming, it rolls back to the last committed state, including expert placement. In builds from current source, an immediate, identical retry can reuse the processed prompt if its checkpoint is still in RAM. Neither 0.1.0 ZIP supports this retry optimization. [Request path](docs/architecture.md)
+- **Interrupted answers stay out of the history.** When the server detects a disconnect during streaming, it rolls back to the last committed state, including expert placement. In builds from current source, an immediate, identical retry can reuse the processed prompt if its checkpoint is still in RAM. Neither 0.1.0 ZIP supports this retry optimization. [What survives an interruption](docs/architecture.md#what-survives-an-interruption)
 
 ### What we tried and dropped
 

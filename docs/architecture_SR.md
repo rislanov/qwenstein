@@ -114,7 +114,12 @@ Sa priloženim profilom server automatski pokušava da uključi prilagodljiv ras
 
 [Krug A2](../src/engine/adapt.rs) obuhvata četiri generisana tokena. U svakom krugu smanjuje se uticaj ranijih podataka. Za zamenu tokom generisanja mora postojati potražnja za kandidatom u dva uzastopna kruga. Razlika u ocenama mora biti veća od 0,5 u korist kandidata. U svakom krugu planira se do osam zamena u celom modelu, prema broju odgovarajućih rezervnih slotova. Stara tabela ostaje dostupna tokom kopiranja. [CUDA događaji](../native/cuda/src/weights.cu) određuju redosled aktiviranja i štite slotove od preranog upisa.
 
-U režimu [fitted A2](../src/engine/generation.rs) početni profil se prilagođava raspoloživoj video-memoriji pre izdvajanja rezervnih slotova. Ovaj statički plan određuje grupisanje sabiraka. U ovom režimu raspored se prilagođava samo na osnovu generisanja. Posle prenosa na GPU rezultat eksperta i dalje može da ulazi u prvobitni zbir CPU-a. Obrnuto, GPU može pročitati težine potisnutog eksperta iz referentnog plana preko [mapirane memorije računara](../native/cuda/src/moe_hits.cu). [Kod za sabiranje](../native/cuda/src/moe_shared.cu) zadržava referentni redosled.
+Premeštanje eksperta ne treba da menja odgovor. Zbir brojeva sa pokretnim zarezom zavisi od redosleda sabiranja, a CPU i GPU kerneli mogu različito da zaokružuju. Zato režim [fitted A2](../src/engine/generation.rs) odvojeno čuva dve stvari.
+
+- **Referentni plan** se određuje pri pokretanju, kada se profil prilagođava raspoloživoj video-memoriji, pre izdvajanja rezervnih slotova. On svakog eksperta dodeljuje zbiru CPU-a ili zbiru GPU-a i ne menja se tokom sesije.
+- **Trenutni slotovi** pokazuju čije su težine sada u video-memoriji. Zamene menjaju samo njih. U ovom režimu zavise samo od podataka iz generisanja.
+
+Pretpostavimo da je ekspert iz zbira CPU-a premešten u video-memoriju. GPU ga računa [kernelom koji prati aritmetiku CPU-a](../native/cuda/src/moe_hits.cu), a rezultat i dalje ulazi u zbir CPU-a. Moguć je i obrnut slučaj, kada ekspert iz zbira GPU-a izgubi slot. GPU tada čita njegove težine preko mapirane memorije računara. [Kod za sabiranje](../native/cuda/src/moe_shared.cu) uvek sabira dva zbira istim redosledom. To važi za zamene unutar sesije. Drugačiji početni plan i dalje može da promeni odgovor.
 
 U [eksperimentu sa ograničenjem zamena](experiments/README_SR.md) u jednom paru merenja bilo je manje promašaja, a generisanje je bilo sporije. Sam broj promašaja nije dovoljan za zaključak o ubrzanju.
 
