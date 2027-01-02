@@ -1,6 +1,7 @@
 ## What changed and why?
 
 <!-- For a bug fix, include a reproducer or test. Link the related issue if applicable. -->
+<!-- For research, link the issue with the variant's criteria and results. Summarize the decision or mark it pending. -->
 
 ## Verification
 

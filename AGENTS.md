@@ -26,6 +26,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before editing. Write code, comments and
 - If a PR or optimization produces new measurements for a metric in the main README, update the figures, conclusions and links to results in all three languages in the same PR. If the runs are not comparable, keep the existing figures and explain the differences in the PR.
 - Keep generated plans and agent notes out of commits. Disclose substantial AI assistance in the PR.
 
+## Recording research
+
+- Check the public issue and [experiment index](docs/experiments/README.md) for prior trials. Follow [Recording an experiment](CONTRIBUTING.md#recording-an-experiment) for each variant. Reuse existing criteria or record them before testing the candidate.
+- Append the result to the issue even if the trial stops early or produces no PR. Keep a failed trial separate from the broader research question.
+- Describe the technical decision and its rationale without naming the decision maker, quoting people, linking to their statements or recounting internal discussions. Mark an unresolved decision as pending. Never turn a recommendation into a decision.
+- Publish only authorized, sanitized material. Otherwise return a publication-ready draft marked **unpublished** in the handoff. A draft does not replace required approval.
+
 ## Verification
 
 Run the [offline checks](tests/README.md) from the repository root with Python 3.12, Node.js 20+ and Git.
