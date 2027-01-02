@@ -4,10 +4,11 @@
 
 ## Research findings
 
-Each row links to the issue that records the trial. Dates refer to the entries in the [research log](../../CONTRIBUTING.md#recording-an-experiment). A is the baseline and B is the candidate.
+Each row links to the issue or pull request that records the trial. Dates refer to the entries in the [research log](../../CONTRIBUTING.md#recording-an-experiment). A is the baseline and B is the candidate.
 
 | Recorded | Variant | Finding and next step |
 |---|---|---|
+| 2027-01-01 | [Exact retry after a disconnect (#62)](https://github.com/rislanov/qwenstein/pull/62) | Adopted in current source. The median time to the first visible text of a retry fell from 45.091 to 0.047 s at 128K and from 92.329 to 0.052 s at 256K. Six alternating pairs per depth, all with matching output. This covers only an identical request after a disconnect during streaming. In a separate tool workload at 128K, 12 pairs do not rule out a 2% increase in total time. Next, test retries after a completed response in [#46](https://github.com/rislanov/qwenstein/issues/46). |
 | 2026-12-30 | [CPU prefetch at 128K (#48)](https://github.com/rislanov/qwenstein/issues/48) | *Retrospective.* Median decode rose from 60.608 to 62.522 tok/s, but elapsed time increased by 0.2% in AB and fell by 6.2% in BA. The pilot required a gain above 1% in both orders. No decision is recorded. Next, estimate how much CPU wait could be eliminated. |
 | 2026-12-30 | [A2 swap cap at 256K (#47)](https://github.com/rislanov/qwenstein/issues/47) | *Retrospective.* With the cap raised from 8 to 16, CPU misses fell by 17% and decode fell from 65.597 to 64.710 tok/s in a single BA pair. The effect of run order is unknown. The cap stayed at 8. Compare both orders before drawing a speed conclusion. |
 

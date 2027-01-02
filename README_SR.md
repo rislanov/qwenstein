@@ -8,6 +8,8 @@
 
 Qwenstein je lokalni server sa API-jem kompatibilnim sa OpenAI-jem za jednog agenta za programiranje. Qwen4-35B-A3B koristi arhitekturu mešavine eksperata (MoE). Za svaki token model bira nekoliko specijalizovanih neuronskih mreža koje se nazivaju eksperti. Qwenstein drži najčešće korišćene eksperte u video-memoriji i deli računanje između procesora i grafičke kartice.
 
+Qwenstein je i otvoren istraživačko-razvojni projekat. Ideje iz naučnih radova i drugih pokretača proveravamo na kartici RTX 4070 Ti sa 12 GB video-memorije i objavljujemo rezultate, uključujući neuspešne. [Dnevnik eksperimenata](docs/experiments/README_SR.md)
+
 | RTX 4070 Ti 12 GB | Kontekst 128K | Kontekst 256K |
 |---|---:|---:|
 | Obrada upita, tokena/s | **2 022** | **1 968** |
@@ -16,6 +18,7 @@ Qwenstein je lokalni server sa API-jem kompatibilnim sa OpenAI-jem za jednog age
 Medijane šest hladnih pokretanja sa sintetičkim upitima koji su gotovo popunili svaki kontekstni prozor. Koristili smo Qwenstein izgrađen iz izvornog koda na reviziji [`13a31a0`](bench/aa/current/schedule.json), procesor Core i5-14600KF i 64 GB DDR5 memorije. [Izvorni podaci](bench/aa/current/noise.csv) · [Metod](bench/README_SR.md)
 
 - **Ponovna upotreba prefiksa.** U sintetičkom testu sa gotovo popunjenim prozorom od 256K server je iz aktivnog keša preuzeo 261 743 tokena i obradio 52 nova tokena. Uz isključeno rezonovanje, medijana vremena do prvog vidljivog dela odgovora bila je **0,49 s**.
+- **Brzo ponavljanje posle prekida.** Kada je odgovor prekinut tokom slanja, odmah ponovljen isti zahtev pri 256K prikazao je prvi tekst za **0,05 s umesto 92 s**. To su medijane [šest parova merenja](https://github.com/rislanov/qwenstein/pull/62) sa upitom od 174 843 tokena. Ako u kešu nema odgovarajućeg prefiksa, server i dalje obrađuje ceo upit. Brzo ponavljanje je dostupno u verzijama izgrađenim iz aktuelnog izvornog koda. Nema ga u ZIP paketima 0.1.0.
 - **Strimovanje odgovora i pozivi alata.** Povežite OpenCode ili drugi klijent koji podržava OpenAI Chat Completions.
 - **Praćenje rada uživo.** Pratite brzinu generisanja, zauzeće memorije i opterećenje GPU-a u [pregledaču ili terminalu](#qwenstein-live).
 
@@ -184,6 +187,8 @@ $reply.choices[0].message.content
 
 ## Kako radi
 
+**[Detaljan pregled sa dijagramima](docs/architecture_SR.md)** · memorijski budžet, put zahteva, razmena između CPU-a i GPU-a i oporavak
+
 Model ne staje u 12 GB video-memorije. Pažnja, rekurentno stanje i rutiranje ostaju na GPU-u. Eksperti su podeljeni između video-memorije i RAM-a. Tokom generisanja svaki procesor računa eksperte koje čuva.
 
 ```mermaid
@@ -208,7 +213,7 @@ flowchart TB
 - **GPU direktno predaje posao procesoru.** CUDA kernel upisuje ulaze za eksperte koji nedostaju u memoriju dostupnu i CPU-u i GPU-u, pa postavlja signal. CPU niti računaju eksperte i javljaju kraj svojim signalom. [GPU strana](native/cuda/src/doorbell.cu) · [CPU strana](src/cpu/cpu_pool.rs)
 - **Raspored eksperata prati razgovor.** Tokom generisanja server proverava raspored na svaka četiri tokena i menja najviše osam eksperata. Ekspert mora biti tražen u dve uzastopne provere i jasno ispred onog koga zamenjuje. U testu pre izdanja sa fiksnim snimkom na 128K generisanje je ubrzano sa 62,0 na 75,4 tokena/s. [Kod](src/engine/adapt.rs)
 - **Dugi upiti se obrađuju u delovima.** Za eksperte van video-memorije izbor procesora zavisi od broja redova u tekućem delu kojima je potreban dati ekspert. Podrazumevano, ako je potrebno obraditi do 16 redova, računanje obavlja CPU. Za više od 16 redova sve redove za tog eksperta obrađuje GPU. [Kod](native/cuda/src/moe_sort.cu)
-- **Prekinut odgovor ne ulazi u istoriju.** Kada server otkrije prekid veze tokom slanja odgovora, vraća poslednje potvrđeno stanje, uključujući raspored eksperata. Ako odmah ponovite isti zahtev, verzije izgrađene iz aktuelnog izvornog koda mogu ponovo da koriste obrađen upit ako je njegova kontrolna tačka još u RAM-u. Nijedan od dva ZIP paketa verzije 0.1.0 ne podržava ovu optimizaciju. [Put zahteva](docs/architecture_SR.md)
+- **Prekinut odgovor ne ulazi u istoriju.** Kada server otkrije prekid veze tokom slanja odgovora, vraća poslednje potvrđeno stanje, uključujući raspored eksperata. Ako odmah ponovite isti zahtev, verzije izgrađene iz aktuelnog izvornog koda mogu ponovo da koriste obrađen upit ako je njegova kontrolna tačka još u RAM-u. Nijedan od dva ZIP paketa verzije 0.1.0 ne podržava ovu optimizaciju. [Šta ostaje posle prekida](docs/architecture_SR.md#šta-ostaje-posle-prekida)
 
 ### Šta smo probali i odbacili
 

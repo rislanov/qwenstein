@@ -4,10 +4,11 @@
 
 ## Zaključci istraživanja
 
-Svaki red vodi do prijave sa opisom eksperimenta. Datumi se odnose na zapise u [dnevniku istraživanja](../../CONTRIBUTING_SR.md#kako-zabeležiti-eksperiment). A je osnovna varijanta, a B ispitivana.
+Svaki red vodi do prijave ili PR-a sa opisom eksperimenta. Datumi se odnose na zapise u [dnevniku istraživanja](../../CONTRIBUTING_SR.md#kako-zabeležiti-eksperiment). A je osnovna varijanta, a B ispitivana.
 
 | Datum zapisa | Varijanta | Zaključak i sledeći korak |
 |---|---|---|
+| 2027-01-01 | [Ponavljanje istog zahteva posle prekida (#62)](https://github.com/rislanov/qwenstein/pull/62) | Prihvaćeno, dostupno u aktuelnom izvornom kodu. Medijana vremena do prvog vidljivog teksta pri ponavljanju pala je sa 45,091 na 0,047 s na 128K i sa 92,329 na 0,052 s na 256K. Po šest naizmeničnih parova za svaku dubinu, svi sa istim odgovorom. Rezultat važi samo za isti zahtev posle prekida tokom slanja odgovora. U zasebnom opterećenju sa alatima na 128K, 12 parova ne isključuje rast ukupnog vremena od 2%. Sledeći korak je provera ponavljanja posle završenog odgovora u [#46](https://github.com/rislanov/qwenstein/issues/46). |
 | 2026-12-30 | [Učitavanje unapred u keš CPU-a pri 128K (#48)](https://github.com/rislanov/qwenstein/issues/48) | *Retrospektiva.* Medijana brzine generisanja porasla je sa 60,608 na 62,522 tokena/s, ali je vreme u paru AB poraslo za 0,2%, a u paru BA se skratilo za 6,2%. Bio je potreban dobitak veći od 1% u oba redosleda. Odluka nije zabeležena. Sledeći korak je procena koliko se može skratiti čekanje na CPU. |
 | 2026-12-30 | [Ograničenje broja zamena eksperata A2 pri 256K (#47)](https://github.com/rislanov/qwenstein/issues/47) | *Retrospektiva.* Sa povećanjem ograničenja sa 8 na 16 broj promašaja na CPU-u opao je za 17%, a brzina generisanja sa 65,597 na 64,710 tokena/s. Izmeren je samo jedan par BA. Uticaj redosleda pokretanja nije poznat. Ograničenje je ostalo na 8. Za zaključak o brzini potrebna su oba redosleda. |
 
