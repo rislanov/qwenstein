@@ -252,8 +252,16 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
     void* gate_low = qw_mmq_packed_bytes(width, pairs) <= (correction_values - gate_corrections) * sizeof(float)
         ? w.correction + gate_corrections : nullptr;
     const size_t room = size_t(w.capacity) * width * sizeof(float);
-    void* down_low = ctx.config.capacity <= 4096 && qw_mmq_packed_bytes(expert_hidden, pairs) <= room
-        ? w.low_packed : nullptr;
+    const size_t down_bytes = qw_mmq_packed_bytes(expert_hidden, pairs);
+    void* down_low = ctx.config.capacity <= 4096 && down_bytes <= room ? w.low_packed : nullptr;
+    if (!down_low && down_type == GGML_TYPE_Q5_K) {
+        // Gate and up finish on this stream before down reuses their wider buffer.
+        // Leave space in each half for the final partial tile (expert_tile = 32 in mmq.cu).
+        const size_t half_bytes = qw_mmq_packed_bytes(width, w.capacity * route_count) / 2;
+        if (qw_mmq_packed_bytes(expert_hidden, pairs + 31) <= half_bytes) {
+            down_low = static_cast<uint8_t*>(w.packed) + half_bytes;
+        }
+    }
     const auto run = [&](int kind, size_t offset, const int32_t* rows, const float* input,
                          float* output, int m, int k, void* low_packed, float* correction, bool reuse_pack) {
         return qw_mmq_ids_q8k(kind, weights + offset, stride, slots, rows, w.bank_offsets, input,
