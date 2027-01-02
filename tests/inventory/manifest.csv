@@ -516,4 +516,8 @@ tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_re
 tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_capacity_and_ring_policy,0,local,pass,ordinary
 tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_short_eligibility_and_qsa_fallback,0,local,pass,ordinary
 tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_alignment_and_down_pack,0,local,pass,ordinary
+tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_occupied_edges_and_replacements,0,local,pass,ordinary
+tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_full_batch_and_warm_modes,0,local,pass,ordinary
+tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_invalid_or_missing_sideband,0,local,pass,ordinary
 tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_host_offsets,0,local,pass,ordinary
+tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_short_steps_and_empty_references,0,local,pass,ordinary
