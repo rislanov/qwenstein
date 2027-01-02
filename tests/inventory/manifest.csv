@@ -394,6 +394,9 @@ lib,runtime::engine::generation::prompt_cache_disk::offline::incompatible_identi
 lib,runtime::engine::generation::prompt_cache::cache_history_layout_retains_only_complete_index_groups,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache::cache_history_layout_matches_windows_runtime_without_a_context,0,local,pass,ordinary
 lib,chat_http::tests::sse_short_writes_in_tool_arguments_and_before_done,0,local,pass,ordinary
+tools/prefill/test_prefill_memory.py,test_prefill_memory.MemoryTests.test_staging_breakdown,0,local,pass,ordinary
+tools/prefill/test_prefill_memory.py,test_prefill_memory.MemoryTests.test_partial_slot_and_pool_boundary,0,local,pass,ordinary
+tools/prefill/test_prefill_memory.py,test_prefill_memory.MemoryTests.test_compact_and_over_budget,0,local,pass,ordinary
 tests/links/test_links.py,test_links.FixtureTests.test_bytes_and_path,0,local,pass,ordinary
 tests/links/test_links.py,test_links.FixtureTests.test_notice_requires_every_vendored_file,0,local,pass,ordinary
 tests/links/test_links.py,test_links.LinkTests.test_code_comments_and_external_urls,0,local,pass,ordinary
@@ -519,5 +522,8 @@ tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_al
 tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_occupied_edges_and_replacements,0,local,pass,ordinary
 tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_full_batch_and_warm_modes,0,local,pass,ordinary
 tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_invalid_or_missing_sideband,0,local,pass,ordinary
+tools/prefill/test_group_workspace.py,test_group_workspace.GroupTests.test_pair_margins,0,local,pass,ordinary
+tools/prefill/test_group_workspace.py,test_group_workspace.GroupTests.test_no_double_credit,0,local,pass,ordinary
+tools/prefill/test_group_workspace.py,test_group_workspace.GroupTests.test_barriers_and_maps,0,local,pass,ordinary
 tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_host_offsets,0,local,pass,ordinary
 tools/prefill/test_restore_replay.py,test_restore_replay.RestoreTests.test_short_steps_and_empty_references,0,local,pass,ordinary
