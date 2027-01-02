@@ -512,3 +512,8 @@ lib,runtime::arena::verification::tests::powershell_downloader,0,local,pass,ordi
 lib,gguf::payload_contract_matches_lock,0,local,pass,ordinary
 lib,runtime::arena::verification::tests::reject_lengths_before_hashing,0,local,pass,ordinary
 lib,runtime::arena::windows::promotion_without_file_id_info,0,local,pass,ordinary
+tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_reference_sizes_and_aliases,0,local,pass,ordinary
+tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_capacity_and_ring_policy,0,local,pass,ordinary
+tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_short_eligibility_and_qsa_fallback,0,local,pass,ordinary
+tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_alignment_and_down_pack,0,local,pass,ordinary
+tools/prefill/test_workspace_layout.py,test_workspace_layout.LayoutTests.test_host_offsets,0,local,pass,ordinary

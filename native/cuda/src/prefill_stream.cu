@@ -1,5 +1,6 @@
 #include "prefill_stream.cuh"
 #include "prefill_trace.hpp"
+#include "prefill_layout.hpp"
 #include "c2.cuh"
 #include "doorbell.cuh"
 #include "expert_stream.cuh"
@@ -39,21 +40,6 @@ struct RingSlot {
     ~RingSlot() {
         if (arrived) cudaEventDestroy(arrived);
         if (consumed) cudaEventDestroy(consumed);
-    }
-};
-
-struct Scratch {
-    uint8_t* base;
-    size_t limit;
-    size_t used{};
-
-    template<class T>
-    T* take(size_t count) {
-        const size_t bytes = (count * sizeof(T) + 255) & ~size_t{255};
-        if (bytes > limit - used) return nullptr;
-        auto* output = reinterpret_cast<T*>(base + used);
-        used += bytes;
-        return output;
     }
 };
 
@@ -143,47 +129,50 @@ struct QvMoeStream {
 
     bool map(uint8_t* memory, size_t bytes, int rows) {
         capacity = rows;
-        const size_t pairs = size_t(rows) * route_count;
-        Scratch scratch{memory, bytes};
-        mixed = scratch.take<float>(size_t(rows) * width);
-        write_gate = scratch.take<float>(size_t(rows) * streams);
-        router = scratch.take<float>(size_t(rows) * QW_EXPERTS);
-        routes = scratch.take<qw_route_observation>(rows);
-        indexed.counts = scratch.take<int32_t>(QW_EXPERTS);
-        indexed.offsets = scratch.take<int32_t>(QW_EXPERTS + 1);
-        indexed.cursors = scratch.take<int32_t>(QW_EXPERTS);
-        indexed.sorted_rows = scratch.take<int32_t>(pairs);
-        indexed.rank_to_sorted = scratch.take<int32_t>(pairs);
-        indexed.classes = scratch.take<MoePrefillClass>(QW_EXPERTS);
-        ring_slots = scratch.take<int32_t>(QW_EXPERTS);
-        bank_offsets = scratch.take<int32_t>(QW_EXPERTS + 1);
-        bank_rows = scratch.take<int32_t>(pairs);
-        up = scratch.take<float>(pairs * expert_hidden);
-        down = scratch.take<float>(pairs * width);
-        bank_down = scratch.take<float>(pairs * width);
-        // The expert gate is consumed before the down projection writes this range.
+        static_assert(width == 2048 && streams == 4 && QW_EXPERTS == 256 && route_count == 8 &&
+                      expert_hidden == 512 && prefill_ring_slots == 64 && sizeof(int32_t) == 4 &&
+                      sizeof(qw_route_observation) == 104 && sizeof(MoePrefillClass) == 1 &&
+                      sizeof(PrefillJobSpec) == 2572);
+        const int pairs = rows * route_count;
+        const size_t strides[] = {qw_slot_bytes(0), qw_slot_bytes(1), qw_slot_bytes(2)};
+        const PrefillLayout layout(rows, qw_mmq_packed_bytes(width, pairs),
+                                   qw_mmq_tile_bytes(pairs, QW_EXPERTS), strides, shared_ring, true);
+        if (layout.arena > bytes) return false;
+        auto bind = [&]<typename T>(T*& ptr, size_t offset) {
+            ptr = reinterpret_cast<T*>(memory + offset);
+        };
+        bind(mixed, layout.mixed);
+        bind(write_gate, layout.write_gate);
+        bind(router, layout.router);
+        bind(routes, layout.routes);
+        bind(indexed.counts, layout.counts);
+        bind(indexed.offsets, layout.offsets);
+        bind(indexed.cursors, layout.cursors);
+        bind(indexed.sorted_rows, layout.sorted_rows);
+        bind(indexed.rank_to_sorted, layout.rank_to_sorted);
+        bind(indexed.classes, layout.classes);
+        bind(ring_slots, layout.ring_slots);
+        bind(bank_offsets, layout.bank_offsets);
+        bind(bank_rows, layout.bank_rows);
+        bind(up, layout.up);
+        bind(down, layout.down);
+        bind(bank_down, layout.bank_down);
+        // Gate is consumed before the down projection writes this range.
         gate = bank_down;
-        correction = scratch.take<float>(pairs * width);
-        // QSA borrows the front of the lease through ring_begin before routing this layer.
-        low_packed = scratch.take<float>(size_t(rows) * width);
-        packed = scratch.take<uint8_t>(qw_mmq_packed_bytes(width, static_cast<int>(pairs)));
-        tiles = scratch.take<uint8_t>(qw_mmq_tile_bytes(static_cast<int>(pairs), QW_EXPERTS));
-        if (!mixed || !write_gate || !router || !routes || !indexed.counts || !indexed.offsets || !indexed.cursors ||
-            !indexed.sorted_rows || !indexed.rank_to_sorted || !indexed.classes || !ring_slots ||
-            !bank_offsets || !bank_rows || !up || !down || !bank_down || !correction || !low_packed ||
-            !packed || !tiles) return false;
-        shared_down = scratch.take<float>(size_t(rows) * width);
-        shared_scale = scratch.take<float>(rows);
-        job_spec = scratch.take<PrefillJobSpec>(1);
-        if (!shared_down || !shared_scale || !job_spec) return false;
-        ring_begin = scratch.used;
+        bind(correction, layout.correction);
+        bind(low_packed, layout.low_packed);
+        packed = memory + layout.packed;
+        tiles = memory + layout.tiles;
+        bind(shared_down, layout.shared_down);
+        bind(shared_scale, layout.shared_scale);
+        bind(job_spec, layout.job_spec);
+        ring_begin = layout.ring_begin;
         for (int pool = 0; pool < ring_count(); ++pool) {
-            const size_t stride = ring_stride(pool);
-            auto* bank = scratch.take<uint8_t>(prefill_ring_slots * stride);
-            if (!bank) return false;
-            for (int slot = 0; slot < prefill_ring_slots; ++slot) ring[pool][slot].weights = bank + stride * slot;
+            auto* bank = memory + layout.bank[pool];
+            for (int slot = 0; slot < prefill_ring_slots; ++slot)
+                ring[pool][slot].weights = bank + ring_stride(pool) * slot;
         }
-        arena_used = scratch.used;
+        arena_used = layout.arena;
         return true;
     }
 };
