@@ -533,3 +533,10 @@ tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_shapes
 tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_bypass_or_retry,0,local,pass,ordinary
 tools/prefill/test_profile_sqlite.py,test_profile_sqlite.SqliteTests.test_overlap_and_prefetch,0,local,pass,ordinary
 tools/prefill/test_profile_sqlite.py,test_profile_sqlite.SqliteTests.test_wrong_schema_or_receipt,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_hidden_copy_and_joint_path,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_cpu_readiness_and_cost,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_missing_and_overlapping,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_arrival_dependencies,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_keep_registration_boundary,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_sqlite_with_physical_uploads_and_graph,0,local,pass,ordinary
+tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_restore_delays_publication,0,local,pass,ordinary

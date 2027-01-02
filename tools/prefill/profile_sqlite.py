@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import sqlite3
 
+from group_workspace import compatible, price
 from profile_series import require
 from restore_replay import capture, compare
 from workspace_layout import STRIDES
@@ -41,6 +42,7 @@ class Event:
     bank: int = -1
     projection: str = ""
     saved: bool = False
+    repeat: bool = False
 
 
 @dataclass
@@ -54,6 +56,8 @@ class Window:
     calls: list = field(default_factory=list)
     missing: int = 0
     barriers: tuple = ()
+    arrivals: dict = field(default_factory=dict)
+    reused: dict = field(default_factory=dict)
 
 
 def rows(db):
@@ -167,9 +171,47 @@ def windows(db):
     yield win
 
 
+def banks(win, batch, shared=False):
+    # Replay the physical writes in prefill_stream.cu, including unused
+    # prefetches and reuse of the same half-ring two layers later.
+    consumed = {}
+    for index, layer in enumerate(batch.layers):
+        pool = 0 if shared or index < 8 else 1 if index < 32 else 2
+        half = pool, index % 2
+
+        def write(slot, expert, bank):
+            prior = consumed.pop((half, slot), None)
+            if prior is not None:
+                win.reused[index, expert] = prior
+            if bank is not None:
+                consumed[half, slot] = (index, bank)
+
+        ahead = [i for i, a in enumerate(layer.actions) if a in "hp"]
+        hits = [i for i in ahead if layer.actions[i] == "h"]
+        require(len(ahead) <= 16, "oversized prefetch")
+        for slot, expert in enumerate(ahead):
+            write(slot, expert, 0 if expert in hits else None)
+        if hits:
+            win.arrivals[index, 0] = hits
+        demand = [i for i, action in enumerate(layer.actions) if action == "d"]
+        for start in range(0, len(demand), 16):
+            bank = int(bool(hits)) + start//16
+            win.arrivals[index, bank] = demand[start:start+16]
+            for slot, expert in enumerate(win.arrivals[index, bank]):
+                write((bank % 2)*16 + slot, expert, bank)
+
+
+def retained(layer):
+    # Same empty-start, whole-bank replacement policy as #65 replay.banks.
+    # Preserve the last two blocks, including a partial final block.
+    ids = sorted(layer.experts("2"))
+    return set(ids[max(0, ((len(ids)+15)//16 - 2) * 16):])
+
+
 def reconcile(win, batch, obs):
     require(obs is not None and (win.position, win.rows) == (batch.start, batch.rows), "wrong batch")
     require(not win.missing, "unmatched prefill submissions")
+    banks(win, batch, obs.shared)
     win.barriers = batch.barriers
     variants = compare(batch, obs)
     offsets = [0, batch.slots[0] * STRIDES[0], sum(n*s for n, s in zip(batch.slots[:2], STRIDES))]
@@ -208,6 +250,7 @@ def metrics(win):
     # Sweep disjoint intervals. API sync time may overlap all GPU categories.
     changes, phases, symbols, transfers = [], Counter(), Counter(), Counter()
     by_layer, banks, submitted, copied = Counter(), Counter(), Counter(), Counter()
+    calls, payloads = Counter(), set()
     for e in win.events:
         if e.layer >= 0:
             by_layer[f"{e.layer}/{e.tag}"] += e.end - e.start
@@ -216,6 +259,8 @@ def metrics(win):
             banks[f"{pool}/{'resident' if not e.bank else 'streamed'}/{e.projection}/{e.tag}"] += e.end - e.start
         if e.tag in UPLOADS and e.kind == "h2d":
             a, b, *_ = win.calls[e.api]
+            calls[e.tag] += 1
+            payloads.add((e.tag, e.key))
             submitted[e.tag] += b - a
             copied[e.tag] += e.end - e.start
         key = "compute" if e.kind == "kernel" else "wait" if e.kind == "wait" else "copy"
@@ -245,6 +290,7 @@ def metrics(win):
                 missing=win.missing, phases_ns=dict(phases), kernel_ns=dict(symbols),
                 transfer_bytes=dict(transfers), barriers=win.barriers,
                 layer_activity_ns=by_layer, bank_kernel_ns=banks,
+                upload_calls=calls, payloads=Counter(tag for tag, _ in payloads),
                 upload_api_ns=submitted, upload_device_ns=copied)
 
 
@@ -279,6 +325,7 @@ def analyze(path, folder, model=None):
     pending = iter((b, o) for b, o in batches if o)
     result, positions = [], []
     receipt = run["result"]
+    previous = None
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         for win in windows(db):
             if win.kind == "step" and receipt["rows"] <= win.position < receipt["rows"] + receipt["steps"]:
@@ -287,6 +334,17 @@ def analyze(path, folder, model=None):
             if win.kind == "batch":
                 batch, obs = next(pending, (None, None))
                 variants = reconcile(win, batch, obs)
+                pair = previous and compatible(previous, (batch, obs))
+                if pair and price([previous[0], batch], obs.capacity, obs.shared,
+                                  "residual")["D"]["fits_fixed_lease"]:
+                    hits = [retained(a) & b.experts("2") for a, b in
+                            zip(previous[0].layers, batch.layers, strict=True)]
+                    for e in win.events:
+                        if e.kind == "h2d" and e.tag == "streamed":
+                            e.repeat = e.key[1] in hits[e.layer]
+                    previous = None
+                else:
+                    previous = (batch, obs)
             row = metrics(win)
             if win.kind == "batch":
                 row["restore_variants"] = variants
@@ -296,6 +354,7 @@ def analyze(path, folder, model=None):
     require(next(pending, None) is None, "missing batch")
     require(positions == list(range(receipt["rows"], receipt["rows"] + receipt["steps"])), "decode gap")
     return dict(identity=plan["identity"], receipt=receipt, time_ratios=run["time_ratios"],
+                demand=run["demand"], active=run["active"], gpu=run["gpu"], nsys=plan["nsys"],
                 cpu_job_ms_by_layer=workers, windows=result)
 
 
