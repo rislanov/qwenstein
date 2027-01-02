@@ -2,7 +2,18 @@
 
 [English](README.md) · [Русский](README_RU.md) · [Srpski](README_SR.md)
 
-Merenja pre prvog izdanja na RTX 4070 Ti odnose se na navedena opterećenja. U ovim testovima `fitted A2` označava prilagodljiv raspored eksperata prema priloženom profilu i dostupnoj video-memoriji.
+## Zaključci istraživanja
+
+Svaki red vodi do prijave sa opisom eksperimenta. Datumi se odnose na zapise u [dnevniku istraživanja](../../CONTRIBUTING_SR.md#kako-zabeležiti-eksperiment). A je osnovna varijanta, a B ispitivana.
+
+| Datum zapisa | Varijanta | Zaključak i sledeći korak |
+|---|---|---|
+| 2026-12-30 | [Učitavanje unapred u keš CPU-a pri 128K (#48)](https://github.com/rislanov/qwenstein/issues/48) | *Retrospektiva.* Medijana brzine generisanja porasla je sa 60,608 na 62,522 tokena/s, ali je vreme u paru AB poraslo za 0,2%, a u paru BA se skratilo za 6,2%. Bio je potreban dobitak veći od 1% u oba redosleda. Odluka nije zabeležena. Sledeći korak je procena koliko se može skratiti čekanje na CPU. |
+| 2026-12-30 | [Ograničenje broja zamena eksperata A2 pri 256K (#47)](https://github.com/rislanov/qwenstein/issues/47) | *Retrospektiva.* Sa povećanjem ograničenja sa 8 na 16 broj promašaja na CPU-u opao je za 17%, a brzina generisanja sa 65,597 na 64,710 tokena/s. Izmeren je samo jedan par BA. Uticaj redosleda pokretanja nije poznat. Ograničenje je ostalo na 8. Za zaključak o brzini potrebna su oba redosleda. |
+
+## Merenja pre prvog izdanja na RTX 4070 Ti
+
+Rezultati se odnose na navedena opterećenja. U ovim testovima `fitted A2` označava prilagodljiv raspored eksperata prema priloženom profilu i dostupnoj video-memoriji.
 
 | Hipoteza i opterećenje | Poređenje | Ishod |
 |---|---|---|

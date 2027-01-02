@@ -2,7 +2,18 @@
 
 [English](README.md) · [Русский](README_RU.md) · [Srpski](README_SR.md)
 
-Measured before the first release on an RTX 4070 Ti. These results describe the workloads listed below. In these tests, `fitted A2` means adaptive expert placement using the bundled profile, adjusted to fit the available GPU memory.
+## Research findings
+
+Each row links to the issue that records the trial. Dates refer to the entries in the [research log](../../CONTRIBUTING.md#recording-an-experiment). A is the baseline and B is the candidate.
+
+| Recorded | Variant | Finding and next step |
+|---|---|---|
+| 2026-12-30 | [CPU prefetch at 128K (#48)](https://github.com/rislanov/qwenstein/issues/48) | *Retrospective.* Median decode rose from 60.608 to 62.522 tok/s, but elapsed time increased by 0.2% in AB and fell by 6.2% in BA. The pilot required a gain above 1% in both orders. No decision is recorded. Next, estimate how much CPU wait could be eliminated. |
+| 2026-12-30 | [A2 swap cap at 256K (#47)](https://github.com/rislanov/qwenstein/issues/47) | *Retrospective.* With the cap raised from 8 to 16, CPU misses fell by 17% and decode fell from 65.597 to 64.710 tok/s in a single BA pair. The effect of run order is unknown. The cap stayed at 8. Compare both orders before drawing a speed conclusion. |
+
+## Pre-release measurements on an RTX 4070 Ti
+
+These results describe the workloads listed below. In these tests, `fitted A2` means adaptive expert placement using the bundled profile, adjusted to fit the available GPU memory.
 
 | Hypothesis and workload | Comparison | Outcome |
 |---|---|---|

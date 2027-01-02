@@ -10,6 +10,25 @@ You can open a pull request (PR) directly for a focused bug fix, a reproducer, a
 
 Open an issue before refactoring. For performance work or changes to CUDA kernels, numerical references, defaults, supported hardware or architecture, **open an issue and get maintainer approval before you start**. This also applies to bug fixes in those areas. For optimizations, describe the bottleneck, proposed change and how you will verify both speed and correctness.
 
+## Recording an experiment
+
+Use the public GitHub issue as the research log. Give each variant a short name so several trials can share an issue. Write in a neutral project voice. Link to technical sources and measurements. Omit personal attribution, quotes, links to personal statements and internal discussions.
+
+**Before testing a variant**, use the issue description or add a short comment if details are missing.
+
+- **Origin and rationale** — What paper, upstream change, measurement or earlier trial prompted the idea? Why might it help on this hardware and workload? What could offset the gain?
+- **Hypothesis and criteria** — State the expected effect, baseline, metric, run count, correctness checks and threshold for proceeding or stopping. For [paired measurements](tests/performance/README.md), set limits after the A/A controls and link the registration. Keep the original criteria visible. If a threshold changes, record it before collecting fresh candidate measurements. Earlier results remain exploratory under the new threshold.
+
+**After the trial**, append one comment with the same variant name, even if there is no PR.
+
+- **Results and limits** — Compare the outcome with the criteria. Distinguish estimates, pilots and measured comparisons. For runs, include the revisions or patch description, sanitized command, [measurement details](#before-opening-a-pull-request), spread and any run order effects.
+- **Decision and rationale** — Record whether the variant was adopted, rejected or deferred and why. If the evidence is inconclusive, say so. If no decision has been made, mark it pending. One failed variant can leave the research question open.
+- **Lesson and next step** — What changed in the understanding of the problem? What would justify another trial? Link any follow-up.
+
+For a small probe, keep the hypothesis, stop rule and outcome to a few lines. If an idea is ruled out before testing, record its source, the constraint and when to reconsider. Label retrospective entries and identify any unknown criteria.
+
+Link the issue from any resulting PR. Add a dated summary and a link to the issue in the [experiment index](docs/experiments/README.md) when a result changes a default, redirects research or could prevent a repeat of a failed trial. Keep private data and links out of both the issue and the index.
+
 ## Reporting a bug
 
 Include the commit or release, OS, CPU, GPU, driver version and steps to reproduce the problem. Describe what you expected and what happened. Share only the relevant command and error output. Remove credentials, private prompts and local paths before posting.
