@@ -102,6 +102,9 @@ tests/inventory/test_check.py,test_check.InventoryTests.test_duplicate_or_unclas
 tests/inventory/test_check.py,test_check.InventoryTests.test_node_skip,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_rust_summary,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_missing_ignored_list,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_complete_capture,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_missing_failed_or_inconsistent,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_select_request_after_abort,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_exact_inventory_matches,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_changed_tensor_fields_are_rejected,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_missing_extra_and_duplicate_entries_are_rejected,0,local,pass,ordinary
@@ -433,6 +436,11 @@ scripts/test_restore.py,test_restore.RestoreTests.test_capture_command_matches_l
 scripts/test_restore.py,test_restore.RestoreTests.test_logits_restore_never_downloads_private_data_and_reuses_verified_files,0,local,pass,ordinary
 scripts/test_restore.py,test_restore.RestoreTests.test_missing_local_input_blocks_downloads,0,local,pass,ordinary
 scripts/test_restore.py,test_restore.RestoreTests.test_verified_weight_download_can_republish_offline,0,local,pass,ordinary
+tools/prefill/test_prefill_schedule.py,test_prefill_schedule.ScheduleTests.test_checkpoint_limits,0,local,pass,ordinary
+tools/prefill/test_prefill_schedule.py,test_prefill_schedule.ScheduleTests.test_cut_short_tail_and_cancel,0,local,pass,ordinary
+tools/prefill/test_prefill_schedule.py,test_prefill_schedule.ScheduleTests.test_keep_assignments_and_split_on_residency,0,local,pass,ordinary
+tools/prefill/test_prefill_schedule.py,test_prefill_schedule.ScheduleTests.test_every_cut_is_a_commit,0,local,pass,ordinary
+tools/prefill/test_prefill_schedule.py,test_prefill_schedule.ScheduleTests.test_tail_layout_transition,0,local,pass,ordinary
 tests/soak/test_night.py,test_night.NightTests.test_missing_interrupted_failed_or_late,0,local,pass,ordinary
 tests/soak/test_night.py,test_night.NightTests.test_long_windows_reject_drift_and_substitutions,0,local,pass,ordinary
 tests/live/test_live_runtime.py,test_live_runtime.LiveRuntime.test_both_views_have_attempt_counts,0,local,pass,ordinary
