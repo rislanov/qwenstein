@@ -39,6 +39,12 @@ Pokrenite [lokalne provere](tests/README_SR.md) u čistoj kopiji repozitorijuma.
 
 Možete otvoriti PR i bez provera na hardveru. Navedite rezultate izvršenih provera i objasnite zašto ste preskočili ostale. Ako je potrebna provera na hardveru, PR može ostati otvoren dok održavalac ne bude u mogućnosti da je obavi.
 
+## Održavanje vodiča kroz arhitekturu
+
+Ako izmena utiče na tok zahteva, vlasništvo nad memorijom, podelu posla između CPU-a i GPU-a, raspored eksperata ili oporavak od grešaka, u istom PR-u ažurirajte odgovarajuće odeljke i dijagrame u [vodiču kroz arhitekturu](docs/architecture_SR.md). Objasnite šta se menja pri obradi zahteva i zašto. Razlikujte podrazumevano ponašanje od posebnosti opcionih režima i objavljenih izdanja.
+
+Proverite opis prema implementaciji i odgovarajućim testovima. Pregledajte prikaz izmenjenih Mermaid dijagrama na sva tri jezika. Uskladite identifikatore čvorova, grananja, pragove i veze ka kodu. Posle internog refaktorisanja izmenite dokumentaciju samo ako opis ili veza više nisu tačni.
+
 ## Pre otvaranja PR-a
 
 - Ograničite PR na jedan zadatak. Objasnite izmenu, a uz ispravku greške priložite primer ili test. Pišite kod, komentare i PR-ove na engleskom.
