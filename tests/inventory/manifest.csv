@@ -531,3 +531,5 @@ lib,runtime::engine::profile::profile_fixed,optional,"pinned model, private prof
 tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_paired_order_and_modes,0,local,pass,ordinary
 tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_shapes_and_mismatch,0,local,pass,ordinary
 tools/prefill/test_profile_series.py,test_profile_series.SeriesTests.test_bypass_or_retry,0,local,pass,ordinary
+tools/prefill/test_profile_sqlite.py,test_profile_sqlite.SqliteTests.test_overlap_and_prefetch,0,local,pass,ordinary
+tools/prefill/test_profile_sqlite.py,test_profile_sqlite.SqliteTests.test_wrong_schema_or_receipt,0,local,pass,ordinary
