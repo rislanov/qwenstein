@@ -93,6 +93,10 @@ scripts/test_restore.py,test_restore.RestoreTests.test_restore_and_verify_withou
 scripts/test_restore.py,test_restore.RestoreTests.test_reject_wrong_bytes_before_publication,0,local,pass,ordinary
 scripts/test_restore.py,test_restore.RestoreTests.test_never_overwrite_existing_data,0,local,pass,ordinary
 scripts/test_restore.py,test_restore.RestoreTests.test_missing,0,local,pass,ordinary
+tools/prefill/test_prefill_replay.py,test_prefill_replay.ReplayTests.test_identical_and_disjoint,0,local,pass,ordinary
+tools/prefill/test_prefill_replay.py,test_prefill_replay.ReplayTests.test_eviction_and_prediction_waste,0,local,pass,ordinary
+tools/prefill/test_prefill_replay.py,test_prefill_replay.ReplayTests.test_previous_group_only,0,local,pass,ordinary
+tools/prefill/test_prefill_replay.py,test_prefill_replay.ReplayTests.test_observed_actions_and_cut,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_model_registrations,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_offline_rejects_stale_registration_before_discovery,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_exact_selection,0,local,pass,ordinary
@@ -102,6 +106,9 @@ tests/inventory/test_check.py,test_check.InventoryTests.test_duplicate_or_unclas
 tests/inventory/test_check.py,test_check.InventoryTests.test_node_skip,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_rust_summary,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_missing_ignored_list,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_complete_capture,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_missing_failed_or_inconsistent,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_select_request_after_abort,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_exact_inventory_matches,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_changed_tensor_fields_are_rejected,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_missing_extra_and_duplicate_entries_are_rejected,0,local,pass,ordinary
