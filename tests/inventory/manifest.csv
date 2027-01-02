@@ -540,3 +540,6 @@ tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_
 tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_keep_registration_boundary,0,local,pass,ordinary
 tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_sqlite_with_physical_uploads_and_graph,0,local,pass,ordinary
 tools/prefill/test_profile_critical.py,test_profile_critical.CriticalTests.test_restore_delays_publication,0,local,pass,ordinary
+tools/prefill/test_profile_report.py,test_profile_report.ReportTests.test_four_rows,0,local,pass,ordinary
+tools/prefill/test_profile_report.py,test_profile_report.ReportTests.test_incomplete_or_mismatched_data,0,local,pass,ordinary
+tools/prefill/test_profile_report.py,test_profile_report.ReportTests.test_no_live_replay,0,local,pass,ordinary
