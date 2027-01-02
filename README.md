@@ -18,7 +18,7 @@ Qwenstein is also an open R&D project. We test ideas from papers and other infer
 Medians of six cold runs on synthetic prompts that nearly filled each window. We built Qwenstein from source at [`13a31a0`](bench/aa/current/schedule.json) and used a Core i5-14600KF with 64 GB DDR5. [Raw numbers](bench/aa/current/noise.csv) · [Method](bench/README.md)
 
 - **Prefix reuse.** In a synthetic test with a nearly full 256K window, the active cache supplied 261,743 tokens and the server processed 52 new tokens. With thinking off, the median time to the first visible text was **0.49 s**.
-- **Fast retry after a disconnect.** When a reply was cut off during streaming, an immediate, identical retry at 256K showed its first text in **0.05 s instead of 92 s**. These are medians of [six paired runs](https://github.com/rislanov/qwenstein/pull/62) with a 174,843-token prompt. A new long prompt still has to be processed in full. This works in builds from current source and is absent from the 0.1.0 ZIPs.
+- **Fast retry after a disconnect.** When a reply was cut off during streaming, an immediate, identical retry at 256K showed its first text in **0.05 s instead of 92 s**. These are medians of [six paired runs](https://github.com/rislanov/qwenstein/pull/62) with a 174,843-token prompt. Without a reusable cached prefix, the server still processes the entire prompt. Fast retry works in builds from current source and is absent from the 0.1.0 ZIPs.
 - **Streaming and tool calls.** Use OpenCode or another client that supports OpenAI Chat Completions.
 - **Live monitoring.** Track generation speed, memory use and GPU load in the [browser or terminal](#qwenstein-live).
 
