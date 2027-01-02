@@ -164,18 +164,22 @@ int dispatch(int type, Launch launch) {
     }
 }
 
-int multiply_ids(int type, const void* pool, size_t slot_bytes, const int32_t* slots, const int32_t* offsets,
-                  const void* packed, void* tiles, float* output, int m, int n, int k, int experts,
-                  cudaStream_t stream) {
+int multiply_ids(int type, const void* pool, size_t slot_bytes, const void* packed,
+                 const void* tiles, float* output, int m, int n, int k, int experts, cudaStream_t stream) {
     const int tile_count = n / expert_tile + experts;
-    if (cudaMemsetAsync(tiles, 0, qw_mmq_tile_bytes(n, experts), stream) != cudaSuccess) return QW_ECUDA;
-    auto* descriptions = static_cast<ggml_cuda_mm_id_tile_spec*>(tiles);
-    make_tiles<<<experts, 32, 0, stream>>>(slots, offsets, descriptions, n);
-    if (status() != QW_OK) return QW_ECUDA;
+    const auto* descriptions = static_cast<const ggml_cuda_mm_id_tile_spec*>(tiles);
     return dispatch(type, [&]<ggml_type kind> {
         return launch_indexed<kind>(pool, slot_bytes, packed, descriptions, output, m, n, k, tile_count, stream);
     });
 }
+}
+
+int qw_mmq_prepare_tiles(const int32_t* slots, const int32_t* offsets, void* tiles,
+                         int n, int experts, cudaStream_t stream) {
+    if (cudaMemsetAsync(tiles, 0, qw_mmq_tile_bytes(n, experts), stream) != cudaSuccess) return QW_ECUDA;
+    auto* descriptions = static_cast<ggml_cuda_mm_id_tile_spec*>(tiles);
+    make_tiles<<<experts, 32, 0, stream>>>(slots, offsets, descriptions, n);
+    return status();
 }
 
 int qw_mmq_pack_decode_q8(const float* x, void* packed, int k, int n, cudaStream_t stream) {
@@ -233,12 +237,14 @@ int qw_mmq_ids(int type, const void* pool, size_t slot_bytes, const int32_t* slo
         m <= 0 || n <= 0 || experts <= 0 || experts > 256) return QW_EINVAL;
     const int encoded = qw_mmq_pack(type, x, sorted_rows, packed, k, n, stream);
     if (encoded != QW_OK) return encoded;
-    return multiply_ids(type, pool, slot_bytes, slots, offsets, packed, tiles, output, m, n, k, experts, stream);
+    const int prepared = qw_mmq_prepare_tiles(slots, offsets, tiles, n, experts, stream);
+    if (prepared != QW_OK) return prepared;
+    return multiply_ids(type, pool, slot_bytes, packed, tiles, output, m, n, k, experts, stream);
 }
 
-int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t* slots,
-                    const int32_t* sorted_rows, const int32_t* offsets, const float* x,
-                    void* packed, void* low_packed, void* tiles, float* output, float* correction, int m, int n, int k,
+int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t* sorted_rows,
+                    const float* x, void* packed, void* low_packed, const void* tiles,
+                    float* output, float* correction, int m, int n, int k,
                     int experts, QvDev* dev, cudaStream_t stream, bool reuse_pack) {
     // A fully resident 8192-row batch can send all 65536 routes here.
     if (n <= 0) return QW_EINVAL;
@@ -258,7 +264,7 @@ int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t*
         }
         if (status() != QW_OK) return QW_ECUDA;
     }
-    int result = multiply_ids(type, pool, slot_bytes, slots, offsets, packed, tiles, output, m, n, k, experts, stream);
+    int result = multiply_ids(type, pool, slot_bytes, packed, tiles, output, m, n, k, experts, stream);
     if (result != QW_OK || !half_scales) return result;
     // DS4 stores scale and scaled sum in FP16. Return the discarded parts for the caller's final sum.
     if (!low_packed) {
@@ -267,7 +273,7 @@ int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t*
         if (result != QW_OK) return result;
         low_packed = packed;
     }
-    return multiply_ids(type, pool, slot_bytes, slots, offsets, low_packed, tiles, correction, m, n, k, experts, stream);
+    return multiply_ids(type, pool, slot_bytes, low_packed, tiles, correction, m, n, k, experts, stream);
 }
 
 int qw_mmq_time(int type, const void* weights, const void* packed, float* output,

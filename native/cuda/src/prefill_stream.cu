@@ -244,6 +244,9 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
     compact_bank<<<QW_EXPERTS, threads, 0, stream>>>(
         w.indexed.sorted_rows, w.indexed.offsets, w.bank_offsets, w.bank_rows);
     if (launch_status() != QW_OK) return QW_ECUDA;
+    // Only the bank's slots and compact row ranges determine its tile descriptors.
+    const int prepared = qw_mmq_prepare_tiles(slots, w.bank_offsets, w.tiles, pairs, QW_EXPERTS, stream);
+    if (prepared != QW_OK) return prepared;
     const size_t gate_bytes = QW_GATE_BYTES[pool];
     const size_t gate_values = size_t(pairs) * expert_hidden;
     const size_t gate_corrections = 2 * gate_values;
@@ -256,7 +259,7 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
         ? w.low_packed : nullptr;
     const auto run = [&](int kind, size_t offset, const int32_t* rows, const float* input,
                          float* output, int m, int k, void* low_packed, float* correction, bool reuse_pack) {
-        return qw_mmq_ids_q8k(kind, weights + offset, stride, slots, rows, w.bank_offsets, input,
+        return qw_mmq_ids_q8k(kind, weights + offset, stride, rows, input,
                                 w.packed, low_packed, w.tiles, output, correction, m, pairs, k,
                                 QW_EXPERTS, ctx.dev, stream, reuse_pack);
     };

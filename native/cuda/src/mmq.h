@@ -6,9 +6,12 @@
 struct QvDev;
 int qw_mmq_pack_decode_q8(const float* x, void* packed, int k, int n, cudaStream_t stream);
 int qw_mmq_pack_gdn_q8(const float* x, void* packed, int k, int n, QvDev*, cudaStream_t stream);
-int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t* slots,
-                    const int32_t* sorted_rows, const int32_t* offsets, const float* x,
-                    void* packed, void* low_packed, void* tiles, float* output, float* correction, int m, int n, int k,
+// Prepare once per bank. Keep tiles immutable for all projections with the same n and experts.
+int qw_mmq_prepare_tiles(const int32_t* slots, const int32_t* offsets, void* tiles,
+                         int n, int experts, cudaStream_t stream);
+int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t* sorted_rows,
+                    const float* x, void* packed, void* low_packed, const void* tiles,
+                    float* output, float* correction, int m, int n, int k,
                     int experts, QvDev*, cudaStream_t stream, bool reuse_pack);
 
 extern "C" {
