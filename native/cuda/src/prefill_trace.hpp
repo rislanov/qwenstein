@@ -4,6 +4,40 @@
 #include <cstdio>
 #include <cstring>
 
+// Count successful expert H2D submissions, including a plane split at a
+// registration boundary. Table, activation and metadata copies are excluded.
+struct ExpertUploads {
+    unsigned calls{};
+    size_t bytes{};
+
+    void submitted(size_t n) {
+        ++calls;
+        bytes += n;
+    }
+};
+
+struct WorkspaceTrace {
+    ExpertUploads reference, streamed, restore;
+    // Bits per physical slot: occupied at entry, replaced reference, restored,
+    // restore crossed a registration boundary. Never emit addresses or tokens.
+    unsigned char flags[3][6144]{};
+
+    void emit(unsigned start, unsigned capacity, unsigned generation, int warm, bool shared,
+              size_t ring, size_t arena, size_t io, size_t qsa, const uint32_t* slots) const {
+        std::fprintf(stderr, "QW60V1 layout %u %u %u %d %d %zu %zu %zu %zu %u %zu %u %zu %u %zu\n",
+                     start, capacity, generation, warm, int(shared), ring, arena, io, qsa,
+                     reference.calls, reference.bytes, streamed.calls, streamed.bytes,
+                     restore.calls, restore.bytes);
+        for (int pool = 0; pool < 3; ++pool) {
+            char map[6145];
+            for (unsigned i = 0; i < slots[pool]; ++i) map[i] = "0123456789abcdef"[flags[pool][i]];
+            map[slots[pool]] = 0;
+            std::fprintf(stderr, "QW60V1 slots %u %d %s\n", start, pool, slots[pool] ? map : "-");
+        }
+        std::fflush(stderr);
+    }
+};
+
 // Host-only diagnostics. A row describes one layer of a successful batch.
 // Actions are indexed by expert ID: prefetch, demand copy, ring hit or none.
 struct PrefillTrace {
@@ -14,8 +48,10 @@ struct PrefillTrace {
         char actions[257];
     };
     Layer layers[40];
+    WorkspaceTrace workspace;
 
     void reset() {
+        workspace = {};
         for (auto& layer : layers) {
             std::memset(layer.actions, '-', 256);
             layer.actions[256] = '\0';

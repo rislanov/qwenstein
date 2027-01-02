@@ -32,7 +32,11 @@ inline uint8_t* qw_prefill_expert_workspace(qw_ctx& ctx) {
 
 enum class WarmMode : int { off, observe, demand };
 
+struct ExpertUploads;
+struct WorkspaceTrace;
+
 struct PrefillExpertLease {
+    WorkspaceTrace* trace{};
     uint8_t* memory{};
     const uint8_t* written_end{};
     int32_t table[QW_LAYERS][QW_EXPERTS];
@@ -46,4 +50,5 @@ struct PrefillExpertLease {
 
 int qw_lease_prefill_experts(qw_ctx&, PrefillExpertLease&, size_t write_bytes);
 int qw_restore_prefill_experts(qw_ctx&, PrefillExpertLease&);
-int qw_copy_prefill_expert(qw_ctx&, int layer, int expert, uint8_t* target, cudaStream_t);
+int qw_copy_prefill_expert(qw_ctx&, int layer, int expert, uint8_t* target, cudaStream_t,
+                           ExpertUploads* uploads = nullptr);

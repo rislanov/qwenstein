@@ -218,10 +218,11 @@ int start_cpu_job(qw_ctx& ctx, QvMoeStream& w, int layer, const PrefillJobSpec& 
     return qw_launch_prefill_job(ctx, w.job_spec, w.indexed.sorted_rows, w.mixed, layer, host.n_rows);
 }
 
-int copy_slot(qw_ctx& ctx, RingSlot& slot, int layer, int expert) {
+int copy_slot(qw_ctx& ctx, RingSlot& slot, int layer, int expert, WorkspaceTrace* trace) {
     if (slot.layer == layer && slot.expert == expert) return QW_OK;
     if (slot.in_use && cudaStreamWaitEvent(ctx.copy, slot.consumed, 0) != cudaSuccess) return QW_ECUDA;
-    const int status = qw_copy_prefill_expert(ctx, layer, expert, slot.weights, ctx.copy);
+    const int status = qw_copy_prefill_expert(ctx, layer, expert, slot.weights, ctx.copy,
+                                              trace ? &trace->streamed : nullptr);
     if (status != QW_OK || cudaEventRecord(slot.arrived, ctx.copy) != cudaSuccess) return QW_ECUDA;
     slot.layer = layer;
     slot.expert = expert;
@@ -336,7 +337,7 @@ int streamed(qw_ctx& ctx, QvMoeStream& w, int layer) {
             const bool hit = slot.layer == layer && slot.expert == expert;
             action = action == '-' && !hit ? 'd' : '!';
         }
-        const int status = copy_slot(ctx, ring[index], layer, expert);
+        const int status = copy_slot(ctx, ring[index], layer, expert, w.lease.trace);
         if (status != QW_OK) return status;
         slots[n++] = index;
         if (n == bank_slots) {
@@ -482,6 +483,7 @@ int qw_open_prefill_stream(qw_ctx& ctx, int rows, QvMoeStream** out) {
     }
     if (stream->trace) {
         stream->trace->reset();
+        lease.trace = &stream->trace->workspace;
         stream->trace_written = write_bytes;
     }
     const int status = qw_lease_prefill_experts(ctx, stream->lease, write_bytes);
@@ -524,6 +526,17 @@ void qw_emit_prefill_trace(const qw_ctx& ctx, const QvMoeStream& w) {
                       ctx.budget.expert_budget_bytes, ctx.budget.slots_per_pool,
                       w.lease.reference_bytes, w.lease.restore_bytes, w.lease.reference_copies,
                       w.lease.restore_copies, w.lease.overlapping_slots);
+        auto& workspace = w.trace->workspace;
+        for (int pool = 0; pool < 3; ++pool) {
+            for (unsigned i = 0; i < ctx.budget.slots_per_pool[pool]; ++i) {
+                if (w.lease.replaced_reference[pool].test(i)) workspace.flags[pool][i] |= 2;
+            }
+        }
+        const size_t qsa = qw_qsa_batch_workspace_bytes(std::min(w.capacity, prefill_attention_rows),
+                                                        ctx.config.capacity / qsa_pool);
+        workspace.emit(ctx.host_position, ctx.config.capacity, w.lease.original_generation,
+                       int(w.lease.warm), w.shared_ring, w.ring_begin, w.arena_used, w.io_used,
+                       qsa, ctx.budget.slots_per_pool);
     }
 }
 
@@ -540,7 +553,7 @@ int qw_prefill_stream_prefetch(qw_ctx& ctx, QvMoeStream& w, int layer) {
         if (resident[expert] < 0 || w.lease.table[layer][expert] >= 0) continue;
         // A fresh ring is opened per chunk and each layer is prefetched once.
         if (w.trace) w.trace->layers[layer].actions[expert] = 'p';
-        const int status = copy_slot(ctx, ring[slot++], layer, expert);
+        const int status = copy_slot(ctx, ring[slot++], layer, expert, w.lease.trace);
         if (status != QW_OK) return status;
     }
     return QW_OK;
@@ -611,7 +624,8 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
             }
             // Restore this physical slot even if uploading one of its planes fails.
             touched.set(slot);
-            status = qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + stride * slot, ctx.copy);
+            status = qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + stride * slot, ctx.copy,
+                                            w.lease.trace ? &w.lease.trace->reference : nullptr);
             if (status != QW_OK) return status;
             ++w.lease.reference_copies;
             w.lease.reference_bytes += 2 * QW_GATE_BYTES[pool] + QW_DOWN_BYTES[pool];

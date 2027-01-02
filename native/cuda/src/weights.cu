@@ -1,6 +1,7 @@
 #include "engine.cuh"
 #include "doorbell.cuh"
 #include "expert_stream.cuh"
+#include "prefill_trace.hpp"
 #include "qsa_batch.cuh"
 
 #include <algorithm>
@@ -63,16 +64,21 @@ __global__ void publish_slot_generation(QvDev* dev, uint32_t generation) {
     dev->slot_gen = generation;
 }
 
-cudaError_t upload_plane(qw_ctx& ctx, uint8_t* dst, const void* src, size_t bytes, cudaStream_t stream) {
+cudaError_t upload_plane(qw_ctx& ctx, uint8_t* dst, const void* src, size_t bytes, cudaStream_t stream,
+                         ExpertUploads* uploads = nullptr) {
     if (!ctx.host_expert_base) return cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, stream);
     const size_t offset = reinterpret_cast<uintptr_t>(src) - reinterpret_cast<uintptr_t>(ctx.host_expert_base);
     if (offset >= ctx.host_expert_bytes || bytes > ctx.host_expert_bytes - offset) return cudaErrorInvalidValue;
     const size_t first = std::min(bytes, ctx.host_expert_chunk - offset % ctx.host_expert_chunk);
     const auto result = cudaMemcpyAsync(dst, src, first, cudaMemcpyHostToDevice, stream);
-    if (result != cudaSuccess || first == bytes) return result;
+    if (result != cudaSuccess) return result;
+    if (uploads) uploads->submitted(first);
+    if (first == bytes) return result;
     // CUDA rejects one copy crossing adjacent host registrations.
-    return cudaMemcpyAsync(dst + first, static_cast<const uint8_t*>(src) + first, bytes - first,
-                           cudaMemcpyHostToDevice, stream);
+    const auto tail = cudaMemcpyAsync(dst + first, static_cast<const uint8_t*>(src) + first,
+                                      bytes - first, cudaMemcpyHostToDevice, stream);
+    if (uploads && tail == cudaSuccess) uploads->submitted(bytes - first);
+    return tail;
 }
 }
 
@@ -442,7 +448,8 @@ int qw_adapt_advance(qw_ctx* ctx, int prefill) {
     }
     return QW_OK;
 }
-int qw_copy_prefill_expert(qw_ctx& ctx, int layer, int expert, uint8_t* target, cudaStream_t stream) {
+int qw_copy_prefill_expert(qw_ctx& ctx, int layer, int expert, uint8_t* target, cudaStream_t stream,
+                           ExpertUploads* uploads) {
     if (!ctx.host_expert_base || !target || layer < 0 || layer >= QW_LAYERS || expert < 0 ||
         expert >= QW_EXPERTS) return QW_EINVAL;
     const int pool = pool_for(layer);
@@ -455,9 +462,9 @@ int qw_copy_prefill_expert(qw_ctx& ctx, int layer, int expert, uint8_t* target, 
     if (offset >= ctx.host_expert_bytes || stride > ctx.host_expert_bytes - offset) return QW_EINVAL;
     const auto* source = ctx.host_expert_base + offset;
     const size_t gate = QW_GATE_BYTES[pool];
-    if (upload_plane(ctx, target, source, gate, stream) != cudaSuccess ||
-        upload_plane(ctx, target + gate, source + gate, gate, stream) != cudaSuccess ||
-        upload_plane(ctx, target + 2 * gate, source + 2 * gate, QW_DOWN_BYTES[pool], stream) != cudaSuccess) {
+    if (upload_plane(ctx, target, source, gate, stream, uploads) != cudaSuccess ||
+        upload_plane(ctx, target + gate, source + gate, gate, stream, uploads) != cudaSuccess ||
+        upload_plane(ctx, target + 2 * gate, source + 2 * gate, QW_DOWN_BYTES[pool], stream, uploads) != cudaSuccess) {
         return QW_ECUDA;
     }
     return QW_OK;
@@ -543,6 +550,8 @@ int qw_lease_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease, size_t writ
         auto* start = ctx.pool[pool];
         const size_t bytes = qw_slot_bytes(pool);
         for (int expert = 0; expert < QW_EXPERTS; ++expert) {
+            if (lease.trace && ctx.staging[layer][expert] >= 0)
+                lease.trace->flags[pool][ctx.staging[layer][expert]] = 1;
             auto& slot = lease.table[layer][expert];
             if (slot < 0) continue;
             const size_t slot_end = bytes * (slot + 1);
@@ -562,7 +571,8 @@ int qw_lease_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease, size_t writ
             for (int expert = 0; expert < QW_EXPERTS; ++expert) {
                 const int slot = lease.table[layer][expert];
                 if (slot < 0 || ctx.staging[layer][expert] == slot) continue;
-                if (qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + bytes * slot, ctx.copy) != QW_OK)
+                if (qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + bytes * slot, ctx.copy,
+                                           lease.trace ? &lease.trace->reference : nullptr) != QW_OK)
                     return cuda_failed(ctx);
                 lease.replaced_reference[pool].set(slot);
                 if (lease.warm == WarmMode::observe || (ctx.config.flags & QW_FLAG_PREFILL_TRACE)) {
@@ -608,7 +618,11 @@ int qw_restore_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease) {
             if (!lease.replaced_reference[pool].test(original_slot) &&
                 (target >= lease.written_end ||
                  (ctx.baseline_resident_device && target + bytes <= lease.memory))) continue;
-            if (qw_copy_prefill_expert(ctx, layer, expert, target, ctx.copy) != QW_OK) return cuda_failed(ctx);
+            auto* uploads = lease.trace ? &lease.trace->restore : nullptr;
+            const unsigned before = uploads ? uploads->calls : 0;
+            if (qw_copy_prefill_expert(ctx, layer, expert, target, ctx.copy, uploads) != QW_OK)
+                return cuda_failed(ctx);
+            if (uploads) lease.trace->flags[pool][original_slot] |= uploads->calls - before == 4 ? 12 : 4;
             if (lease.warm != WarmMode::off || (ctx.config.flags & QW_FLAG_PREFILL_TRACE)) {
                 // Occupied slots intersecting the write range are distinct from
                 // those restored only because reference placement changed.
