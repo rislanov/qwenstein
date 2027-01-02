@@ -102,6 +102,11 @@ tests/inventory/test_check.py,test_check.InventoryTests.test_duplicate_or_unclas
 tests/inventory/test_check.py,test_check.InventoryTests.test_node_skip,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_rust_summary,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_missing_ignored_list,0,local,pass,ordinary
+tests/oracle/test_mmq_correction.py,test_mmq_correction.CorrectionTest.test_scaled_sum_contraction,0,local,pass,ordinary
+tests/oracle/test_mmq_correction.py,test_mmq_correction.CorrectionTest.test_signed_peak_and_rounding,0,local,pass,ordinary
+tests/oracle/test_mmq_correction.py,test_mmq_correction.CorrectionTest.test_extreme_codes_and_zero,0,local,pass,ordinary
+tests/oracle/test_mmq_correction.py,test_mmq_correction.CorrectionTest.test_scale_and_sum_residuals,0,local,pass,ordinary
+tests/oracle/test_mmq_correction.py,test_mmq_correction.CorrectionTest.test_seeded_projections,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_exact_inventory_matches,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_changed_tensor_fields_are_rejected,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_missing_extra_and_duplicate_entries_are_rejected,0,local,pass,ordinary
