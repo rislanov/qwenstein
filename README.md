@@ -8,14 +8,94 @@
 
 Qwenstein is a local inference server with an OpenAI-compatible API for one coding agent. Qwen4-35B-A3B uses a mixture of experts (MoE). For each token, the model selects a few specialized networks called experts. Qwenstein keeps the most frequently used experts in VRAM and splits the work between the CPU and GPU.
 
-| RTX 4070 Ti 12 GB · 256K context | Tokens/s |
-|---|---:|
-| Prompt processing | **1,802** |
-| Generation | **68.72** |
+| RTX 4070 Ti 12 GB | 128K context | 256K context |
+|---|---:|---:|
+| Prompt processing, tokens/s | **2,022** | **1,968** |
+| Generation, tokens/s | **71.5** | **60.4** |
 
-Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we measured throughput](bench/README.md)
+Medians of six cold runs on synthetic prompts that fill the context, with a Core i5-14600KF and 64 GB DDR5. [Raw numbers](bench/aa/current/noise.csv) · [Method](bench/README.md)
 
-[Quick start](#quick-start) · [Connect OpenCode](#opencode) · [Limitations](#limitations)
+- **Prefix reuse.** A short follow-up in a full 256K context starts answering in about 0.5 s. Only the new tokens are processed.
+- **Streaming and tool calls.** Use OpenCode or another client that supports OpenAI Chat Completions.
+- **Live monitoring.** Track generation speed, memory use and GPU load in the [browser or terminal](#qwenstein-live).
+
+[Benchmarks](#benchmarks) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Connect OpenCode](#opencode) · [Limitations](#limitations)
+
+## Benchmarks
+
+All runs used the same RTX 4070 Ti 12 GB and the same model files. Lower times are better.
+
+### Coding tasks in OpenCode against llama.cpp
+
+| Task | Context limit | Qwenstein | llama.cpp | Solved by each |
+|---|---:|---:|---:|---:|
+| Fix a failing unit test | 128K | 29.3 s | **28.2 s** | 5/5 |
+| Fix a bug from a build log | 128K | **31.7 s** | 41.2 s | 5/5 |
+| Fix a bug across two files | 128K | **32.3 s** | 34.8 s | 5/5 |
+| Repair a repository, 89K-token prompt | 128K | **75.5 s** | 222.3 s | 0/5 |
+| Repair a repository, 177K-token prompt | 256K | **123.5 s** | 429.4 s | 0/5 |
+
+Medians of five attempts, including server startup and grading. Qwenstein finished the long-prompt tasks about three times sooner, but neither engine solved them. On the three short tasks its total time was 10% lower. llama.cpp used Q8 KV and [the documented arguments](bench/compare/README.md#verified-patches-per-hour), which set no batch size or expert placement. The two servers rendered slightly different prompts. [Every attempt](bench/compare/patch-current/summary.md)
+
+### Synthetic prompts against RustingStrata and Strata
+
+| Request | Context | Qwenstein | [RustingStrata](https://github.com/RustingStudio/RustingStrata) | [Strata](https://github.com/Niko1221/Strata) ¹ |
+|---|---:|---:|---:|---:|
+| First, nothing cached | 128K | 65.5 s | **57.7 s** | 30.6 s |
+| First, nothing cached | 256K | 133.9 s | **128.4 s** | 66.6 s |
+| Follow-up ² | 128K | 0.50 s | 0.75 s | 0.31 s |
+| Follow-up ² | 256K | 0.56 s | 1.05 s | 0.36 s |
+
+Median time to the end of the response over six runs. **Qwenstein is slower on the first request.** RustingStrata needed 12% less time at 128K and 4% less at 256K. At 4K the difference was within noise. The cause is still open, and [profiling](https://github.com/rislanov/qwenstein/issues/19) is the next step.
+
+¹ Strata ran with a different KV layout and rounded some weights during conversion, so this is not a like-for-like comparison.
+
+² RustingStrata counted one more cached token and produced one fewer, so these rows are not a like-for-like comparison either.
+
+[Full results](bench/compare/strata-pairs/summary.md) · [Protocol](bench/compare/README.md#three-depth-crossover) · [Older pre-release comparison](bench/README.md#historical-measurements)
+
+### Numerical accuracy
+
+We compare output distributions with a llama.cpp CPU reference over 43,776 positions. Qwenstein had a mean KL divergence of 0.066 and picked the same top token in 94.1% of positions. llama.cpp with CUDA scored 0.070 and 93.8%. [Details](tests/quality/kld/README.md)
+
+## How it works
+
+The model does not fit in 12 GB of VRAM. Attention, recurrent state and routing stay on the GPU. Experts are split between VRAM and system RAM. During generation each processor computes the experts it holds.
+
+```mermaid
+flowchart TB
+    client["OpenCode or<br/>another client"] <-->|HTTP · SSE| server["Rust server<br/>prompts and tools"]
+    server --> cache["Prompt cache<br/>RAM and disk"]
+    cache -->|new tokens only| core
+    subgraph gpu["GPU · VRAM"]
+        core["Attention, recurrent<br/>state, router"] --> hot["Frequent experts"]
+        hot --> merge["Combined output"]
+    end
+    subgraph cpu["CPU · system RAM"]
+        cold["Other experts<br/>AVX2 workers"]
+    end
+    core -->|inputs| cold
+    cold -->|results| merge
+    cold <-.->|swaps| hot
+```
+
+### Key decisions
+
+- **The GPU hands work to the CPU directly.** A CUDA kernel writes the inputs for missing experts to memory that both processors can see, then raises a flag. CPU workers compute the experts and raise another flag when done. [GPU side](native/cuda/src/doorbell.cu) · [CPU side](src/cpu/cpu_pool.rs)
+- **Expert placement follows the conversation.** During generation the engine reviews placement every four tokens and swaps at most eight experts. An expert must be in demand in two consecutive reviews and clearly ahead of the one it replaces. In a fixed pre-release test at 128K this raised generation from 62.0 to 75.4 tokens/s. [Code](src/engine/adapt.rs)
+- **Long prompts use a different split.** Prompts are processed in chunks. By default an expert outside VRAM is copied to the GPU only if more than 16 rows in the chunk need it. Otherwise the CPU computes it. [Code](native/cuda/src/moe_sort.cu)
+- **An interrupted answer never enters the history.** After a failure or disconnect the engine returns to the last committed state, including expert placement. An exact retry can reuse the prompt that was already processed. [Request path](docs/architecture.md)
+
+### What we tried and dropped
+
+| Idea | Result | Decision |
+|---|---|---|
+| Draft tokens with MTP | 1.037× faster, the target was 1.10× | Dropped |
+| Predict repeated text from history | 1.006× on a fixture, 0.930× on a task set | Dropped |
+| Apply expert swaps after two tokens instead of four | No gain at 128K or 256K | Rejected |
+| Load experts on demand for follow-up turns | 0.70 → 0.55 s at 128K, but 4.9% slower at 4K | Opt-in |
+
+These tests predate the first release. [All experiments](docs/experiments/README.md)
 
 ## Will it run on my PC?
 
@@ -30,23 +110,6 @@ Pre-release build, 258,048 input tokens, Core i5-14600KF and 64 GB DDR5. [How we
 **Experimental 8 GB support for RTX 30 and 40.** Build from source using the instructions below. Set both server and client to `131072` tokens (128K, including output). The server selects Primary or Fallback automatically. Tests used a 12 GB card with a limited memory budget. [Setup and limitations](docs/running.md#settings-and-rollback)
 
 The default cache directory is `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Change the limits or disable caching](docs/running.md#settings-and-rollback)
-
-## Why Qwenstein?
-
-| Total time, lower is better | 256K context, five requests | Recorded OpenCode sessions |
-|---|---:|---:|
-| **Qwenstein** | **136.23 s** | **33.06 s** |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | 282.21 s | 58.92 s |
-| [Strata](https://github.com/Niko1221/Strata) | 369.15 s | 35.31 s |
-| [RustingStrata](https://github.com/RustingStudio/RustingStrata) | 502.15 s | 43.52 s |
-
-Measured with a pre-release build on an RTX 4070 Ti 12 GB, Core i5-14600KF and 64 GB DDR5. The 256K test ran once. OpenCode times are medians of three replays. Settings and outputs varied by engine. [Full results, limits and a 4K test you can run](bench/README.md)
-
-Qwenstein had the lowest total HTTP time in these OpenCode replays. Strata returned the first fragment after a tool call sooner.
-
-- **Prefix reuse.** In a 128K test we compared Qwenstein before and after it could reuse the cached conversation prefix without a session header. Time to the first meaningful SSE event on the second turn [fell from 49.5 s to 0.2 s](docs/experiments/README.md).
-- **Streaming and tool calls.** Use OpenCode or another client that supports OpenAI Chat Completions.
-- **Live monitoring.** Track generation speed, memory use and GPU load in the [browser or terminal](#qwenstein-live).
 
 ## Quick start
 
@@ -221,7 +284,7 @@ The screenshot shows simulated data. Run `node tools/live/dashboard.mjs web` to 
 - The server supports one local user, text input and the two specified Unsloth UD-Q4_K_M files.
 - By default the server caches prompts in RAM and on disk. Cached token IDs can reveal the original text. Keep cache files private. [Cache settings](docs/running.md)
 - The 0.1.0 candidate did not pass hardware stability testing. [Hardware checks](tests/stand/README.md)
-- The speed tests above do not measure how well an agent completes coding tasks. In a separate [OpenCode repository task](bench/compare/README.md), neither run produced a passing solution. At 128K, OpenCode blocked an unexpected command and the run stopped before scoring. At 256K, the solution failed hidden tests.
+- The speed tests do not measure how well an agent completes coding tasks. In the latest [OpenCode trials](bench/compare/README.md), Qwenstein and llama.cpp each solved 15 of 25 attempts. Both failed all ten repository repairs because they missed the same rule.
 
 ## Documentation and license
 

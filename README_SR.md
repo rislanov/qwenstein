@@ -8,14 +8,94 @@
 
 Qwenstein je lokalni server sa API-jem kompatibilnim sa OpenAI-jem za jednog agenta za programiranje. Qwen4-35B-A3B koristi arhitekturu mešavine eksperata (MoE). Za svaki token model bira nekoliko specijalizovanih neuronskih mreža koje se nazivaju eksperti. Qwenstein drži najčešće korišćene eksperte u video-memoriji i deli računanje između procesora i grafičke kartice.
 
-| RTX 4070 Ti 12 GB · kontekst 256K | Tokena/s |
-|---|---:|
-| Obrada upita | **1 802** |
-| Generisanje | **68,72** |
+| RTX 4070 Ti 12 GB | Kontekst 128K | Kontekst 256K |
+|---|---:|---:|
+| Obrada upita, tokena/s | **2 022** | **1 968** |
+| Generisanje, tokena/s | **71,5** | **60,4** |
 
-Merenje na razvojnoj verziji sa 258 048 ulaznih tokena, procesorom Core i5-14600KF i 64 GB DDR5 memorije. [Metod merenja](bench/README_SR.md)
+Medijane šest hladnih pokretanja sa sintetičkim upitima koji popunjavaju ceo kontekst. Core i5-14600KF, 64 GB DDR5. [Izvorni podaci](bench/aa/current/noise.csv) · [Metod](bench/README_SR.md)
 
-[Brzi početak](#brzi-početak) · [Povezivanje sa OpenCode-om](#opencode) · [Ograničenja](#ograničenja)
+- **Ponovna upotreba prefiksa.** Kada je kontekst od 256K popunjen, odgovor na sledeću kratku poruku počinje za oko 0,5 s. Server obrađuje samo nove tokene.
+- **Strimovanje odgovora i pozivi alata.** Povežite OpenCode ili drugi klijent koji podržava OpenAI Chat Completions.
+- **Praćenje rada uživo.** Pratite brzinu generisanja, zauzeće memorije i opterećenje GPU-a u [pregledaču ili terminalu](#qwenstein-live).
+
+[Poređenje](#poređenje-sa-drugim-pokretačima) · [Kako radi](#kako-radi) · [Brzi početak](#brzi-početak) · [Povezivanje sa OpenCode-om](#opencode) · [Ograničenja](#ograničenja)
+
+## Poređenje sa drugim pokretačima
+
+Sva merenja su izvedena na istoj kartici RTX 4070 Ti 12 GB sa istim datotekama modela. Kraće vreme je bolje.
+
+### Zadaci u klijentu OpenCode, poređenje sa llama.cpp
+
+| Zadatak | Ograničenje konteksta | Qwenstein | llama.cpp | Rešio svaki |
+|---|---:|---:|---:|---:|
+| Popravka jediničnog testa | 128K | 29,3 s | **28,2 s** | 5/5 |
+| Popravka greške iz dnevnika izgradnje | 128K | **31,7 s** | 41,2 s | 5/5 |
+| Popravka greške u dve datoteke | 128K | **32,3 s** | 34,8 s | 5/5 |
+| Popravka repozitorijuma, upit od 89K tokena | 128K | **75,5 s** | 222,3 s | 0/5 |
+| Popravka repozitorijuma, upit od 177K tokena | 256K | **123,5 s** | 429,4 s | 0/5 |
+
+Medijane pet pokušaja, sa pokretanjem servera i ocenjivanjem. Qwenstein je zadatke sa dugim upitom završavao oko tri puta brže, ali ih nijedan pokretač nije rešio. Na tri kraća zadatka njegovo ukupno vreme bilo je 10% manje. llama.cpp je koristio KV u formatu Q8 i [dokumentovane argumente](bench/compare/README_SR.md#broj-proverenih-ispravki-po-satu), koji ne zadaju veličinu grupe ni raspored eksperata. Upiti dva servera su se neznatno razlikovali. [Svi pokušaji](bench/compare/patch-current/summary.md)
+
+### Sintetički upiti, poređenje sa RustingStrata i Strata
+
+| Zahtev | Kontekst | Qwenstein | [RustingStrata](https://github.com/RustingStudio/RustingStrata) | [Strata](https://github.com/Niko1221/Strata) ¹ |
+|---|---:|---:|---:|---:|
+| Prvi, prazan keš | 128K | 65,5 s | **57,7 s** | 30,6 s |
+| Prvi, prazan keš | 256K | 133,9 s | **128,4 s** | 66,6 s |
+| Sledeći ² | 128K | 0,50 s | 0,75 s | 0,31 s |
+| Sledeći ² | 256K | 0,56 s | 1,05 s | 0,36 s |
+
+Medijana vremena do kraja odgovora u šest pokretanja. **Qwenstein je sporiji pri prvom zahtevu.** RustingStrata je trebalo 12% manje vremena na 128K i 4% manje na 256K. Na 4K razlika je bila u granicama šuma. Uzrok još nije utvrđen, a sledeći korak je [profilisanje](https://github.com/rislanov/qwenstein/issues/19).
+
+¹ Strata koristi drugačiji raspored KV podataka i pri konverziji zaokružuje deo težina, pa uslovi nisu jednaki.
+
+² RustingStrata je prijavila jedan token više u kešu i vratila jedan token manje, pa ni u ovim redovima uslovi nisu jednaki.
+
+[Svi rezultati](bench/compare/strata-pairs/summary.md) · [Protokol](bench/compare/README_SR.md#poređenje-u-parovima-na-tri-dubine) · [Ranije poređenje pre izdanja](bench/README_SR.md#ranija-merenja)
+
+### Numerička tačnost
+
+Izlazne raspodele poredimo sa CPU referencom llama.cpp na 43 776 pozicija. Qwenstein je imao srednju KL divergenciju 0,066, a najverovatniji token se poklopio na 94,1% pozicija. llama.cpp sa CUDA podrškom imao je 0,070 i 93,8%. [Detalji](tests/quality/kld/README_SR.md)
+
+## Kako radi
+
+Model ne staje u 12 GB video-memorije. Pažnja, rekurentno stanje i rutiranje ostaju na GPU-u. Eksperti su podeljeni između video-memorije i RAM-a. Tokom generisanja svaki procesor računa eksperte koje čuva.
+
+```mermaid
+flowchart TB
+    client["OpenCode ili<br/>drugi klijent"] <-->|HTTP · SSE| server["Server u Rustu<br/>upiti i alati"]
+    server --> cache["Keš upita<br/>RAM i disk"]
+    cache -->|samo novi tokeni| core
+    subgraph gpu["GPU · video-memorija"]
+        core["Pažnja, rekurentno<br/>stanje, ruter"] --> hot["Česti eksperti"]
+        hot --> merge["Zajednički rezultat"]
+    end
+    subgraph cpu["CPU · RAM"]
+        cold["Ostali eksperti<br/>AVX2 niti"]
+    end
+    core -->|ulazi| cold
+    cold -->|rezultati| merge
+    cold <-.->|zamena| hot
+```
+
+### Ključne odluke
+
+- **GPU direktno predaje posao procesoru.** CUDA kernel upisuje ulaze za eksperte koji nedostaju u memoriju dostupnu i CPU-u i GPU-u, pa postavlja signal. CPU niti računaju eksperte i javljaju kraj svojim signalom. [GPU strana](native/cuda/src/doorbell.cu) · [CPU strana](src/cpu/cpu_pool.rs)
+- **Raspored eksperata prati razgovor.** Tokom generisanja server proverava raspored na svaka četiri tokena i menja najviše osam eksperata. Ekspert mora biti tražen u dve uzastopne provere i jasno ispred onog koga zamenjuje. U testu pre izdanja sa fiksnim snimkom na 128K generisanje je ubrzano sa 62,0 na 75,4 tokena/s. [Kod](src/engine/adapt.rs)
+- **Dugi upiti koriste drugačiju podelu.** Upit se obrađuje u delovima. Ekspert van video-memorije se podrazumevano kopira na GPU samo ako je potreban za više od 16 redova u tom delu. U suprotnom ga računa CPU. [Kod](native/cuda/src/moe_sort.cu)
+- **Prekinut odgovor ne ulazi u istoriju.** Posle greške ili prekida veze server se vraća na poslednje potvrđeno stanje, uključujući raspored eksperata. Ponovljen isti zahtev može da iskoristi već obrađen upit. [Put zahteva](docs/architecture_SR.md)
+
+### Šta smo probali i odbacili
+
+| Ideja | Rezultat | Odluka |
+|---|---|---|
+| Nacrti tokena pomoću MTP-a | Ubrzanje 1,037×, cilj je bio 1,10× | Zatvoreno |
+| Predviđanje ponavljanja iz istorije | 1,006× na fiksnom ulazu, 0,930× na skupu zadataka | Zatvoreno |
+| Zamena eksperata posle dva tokena umesto četiri | Bez dobitka na 128K i 256K | Odbačeno |
+| Učitavanje eksperata na zahtev u narednim koracima | 0,70 → 0,55 s na 128K, ali 4,9% sporije na 4K | Samo po izboru |
+
+Ovi testovi su izvedeni pre prvog izdanja. [Svi eksperimenti](docs/experiments/README_SR.md)
 
 ## Da li će raditi na mom računaru?
 
@@ -30,23 +110,6 @@ Merenje na razvojnoj verziji sa 258 048 ulaznih tokena, procesorom Core i5-14600
 **Eksperimentalna podrška za RTX 30 i 40 sa 8 GB.** Izgradite server iz izvornog koda prema uputstvu ispod. Na serveru i u klijentu postavite ograničenje na `131072` tokena (128K sa odgovorom). Server automatski bira Primary ili Fallback. Testovi su izvedeni na kartici sa 12 GB uz ograničen budžet memorije. [Podešavanje i ograničenja](docs/running_SR.md#postavke-i-povratak)
 
 Podrazumevani direktorijum keša je `%LOCALAPPDATA%\Qwenstein\prompt-cache`. [Promena ograničenja ili isključivanje keša](docs/running_SR.md#postavke-i-povratak)
-
-## Zašto Qwenstein?
-
-| Ukupno vreme, manje je bolje | Kontekst 256K, pet zahteva | Snimljene OpenCode sesije |
-|---|---:|---:|
-| **Qwenstein** | **136,23 s** | **33,06 s** |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | 282,21 s | 58,92 s |
-| [Strata](https://github.com/Niko1221/Strata) | 369,15 s | 35,31 s |
-| [RustingStrata](https://github.com/RustingStudio/RustingStrata) | 502,15 s | 43,52 s |
-
-Razvojna verzija je merena na kartici RTX 4070 Ti 12 GB uz Core i5-14600KF i 64 GB DDR5 memorije. Test na 256K izveden je jednom. Za OpenCode je prikazana medijana tri ponavljanja. Podešavanja i odgovori pokretača su se razlikovali. [Svi rezultati, ograničenja i lokalni test na 4K](bench/README_SR.md)
-
-U ponovljenim sesijama klijenta OpenCode, Qwenstein je imao najkraće ukupno vreme HTTP zahteva. Strata je ranije vraćala prvi deo odgovora posle poziva alata.
-
-- **Ponovna upotreba prefiksa.** U testu na 128K uporedili smo dve verzije Qwensteina. Kada je server počeo da koristi keširani početak razgovora bez zaglavlja sesije, vreme do prvog sadržajnog SSE događaja u drugom odgovoru [palo je sa 49,5 na 0,2 s](docs/experiments/README_SR.md).
-- **Strimovanje odgovora i pozivi alata.** Povežite OpenCode ili drugi klijent koji podržava OpenAI Chat Completions.
-- **Praćenje rada uživo.** Pratite brzinu generisanja, zauzeće memorije i opterećenje GPU-a u [pregledaču ili terminalu](#qwenstein-live).
 
 ## Brzi početak
 
@@ -221,7 +284,7 @@ Na slici su simulirani podaci. Za prikaz bez modela pokrenite `node tools/live/d
 - Server podržava jednog lokalnog korisnika, tekstualne upite i dve navedene datoteke Unsloth UD-Q4_K_M.
 - Server podrazumevano čuva keš upita u RAM-u i na disku. Iz identifikatora tokena u kešu može se rekonstruisati tekst upita. Ne delite datoteke keša. [Podešavanja keša](docs/running_SR.md)
 - Kandidat za verziju 0.1.0 nije prošao proveru stabilnosti na test računaru. [Hardverske provere](tests/stand/README_SR.md)
-- Gore navedeni testovi brzine ne pokazuju koliko dobro agent rešava zadatke. U zasebnom [zadatku izmene repozitorijuma u klijentu OpenCode](bench/compare/README_SR.md) nijedan test nije dao ispravno rešenje. Pri 128K OpenCode je blokirao neočekivanu komandu i test je prekinut pre ocenjivanja. Pri 256K rešenje nije prošlo skrivene provere.
+- Testovi brzine ne pokazuju koliko dobro agent rešava zadatke. U najnovijim [OpenCode testovima](bench/compare/README_SR.md) Qwenstein i llama.cpp rešili su po 15 od 25 pokušaja. Oba su pala na svih deset popravki repozitorijuma jer su propustila isto pravilo.
 
 ## Dokumentacija i licenca
 
