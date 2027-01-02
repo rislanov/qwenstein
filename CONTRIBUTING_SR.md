@@ -27,6 +27,7 @@ Možete otvoriti PR i bez provera na hardveru. Navedite rezultate izvršenih pro
 - Zajedno ažurirajte englesku, rusku i srpsku verziju svakog izmenjenog README dokumenta ili vodiča. Ako vam treba pomoć oko prevoda, u PR-u navedite za koji jezik.
 - Sačuvajte preciznost težina, rutiranje, ponašanje tokenizatora, pozive alata i potvrđeni kontekst. Poštujte [numeričke tolerancije](docs/numerics_SR.md). Zasebno dogovorite izmene referentnih podataka pre ažuriranja heševa.
 - Potkrepite tvrdnje o brzini [merenjima](bench/README_SR.md) pre i posle izmene. Navedite hardver, verziju programa, model, kontekst, stanje keša, proveru odgovora, broj pokretanja i greške. Optimizacije moraju očuvati kvalitet i ponašanje modela.
+- Ako tokom rada na PR-u ili optimizaciji dobijete nova merenja za pokazatelj iz glavnog README dokumenta, u istom PR-u ažurirajte brojke, zaključke i veze ka rezultatima na sva tri jezika. Ako merenja nisu uporediva, zadržite postojeće brojke i objasnite razlike u PR-u.
 - Zabeležite revizije izvora i licence u [THIRD_PARTY](THIRD_PARTY_SR.md).
 
 ## Privatnost

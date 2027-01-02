@@ -13,24 +13,24 @@ Qwenstein je lokalni server sa API-jem kompatibilnim sa OpenAI-jem za jednog age
 | Obrada upita, tokena/s | **2 022** | **1 968** |
 | Generisanje, tokena/s | **71,5** | **60,4** |
 
-Medijane šest hladnih pokretanja sa sintetičkim upitima koji popunjavaju ceo kontekst. Core i5-14600KF, 64 GB DDR5. [Izvorni podaci](bench/aa/current/noise.csv) · [Metod](bench/README_SR.md)
+Medijane šest hladnih pokretanja sa sintetičkim upitima koji su gotovo popunili svaki kontekstni prozor. Koristili smo Qwenstein izgrađen iz izvornog koda na reviziji [`13a31a0`](bench/aa/current/schedule.json), procesor Core i5-14600KF i 64 GB DDR5 memorije. [Izvorni podaci](bench/aa/current/noise.csv) · [Metod](bench/README_SR.md)
 
-- **Ponovna upotreba prefiksa.** Kada je kontekst od 256K popunjen, odgovor na sledeću kratku poruku počinje za oko 0,5 s. Server obrađuje samo nove tokene.
+- **Ponovna upotreba prefiksa.** U sintetičkom testu sa gotovo popunjenim prozorom od 256K server je iz aktivnog keša preuzeo 261 743 tokena i obradio 52 nova tokena. Uz isključeno rezonovanje, medijana vremena do prvog vidljivog dela odgovora bila je **0,49 s**.
 - **Strimovanje odgovora i pozivi alata.** Povežite OpenCode ili drugi klijent koji podržava OpenAI Chat Completions.
 - **Praćenje rada uživo.** Pratite brzinu generisanja, zauzeće memorije i opterećenje GPU-a u [pregledaču ili terminalu](#qwenstein-live).
 
-[Poređenje](#poređenje-sa-drugim-pokretačima) · [Kako radi](#kako-radi) · [Brzi početak](#brzi-početak) · [Povezivanje sa OpenCode-om](#opencode) · [Ograničenja](#ograničenja)
+[Poređenje](#poređenje-sa-drugim-pokretačima) · [Brzi početak](#brzi-početak) · [Kako radi](#kako-radi) · [Povezivanje sa OpenCode-om](#opencode) · [Ograničenja](#ograničenja)
 
 ## Poređenje sa drugim pokretačima
 
-Sva merenja su izvedena na istoj kartici RTX 4070 Ti 12 GB sa istim datotekama modela. Kraće vreme je bolje.
+Sva merenja su izvedena na istoj kartici RTX 4070 Ti 12 GB sa istim datotekama modela. Za poređenje brzine koristili smo verzije Qwensteina izgrađene iz izvornog koda posle izdanja 0.1.0. Za OpenCode smo koristili reviziju [`cb66a18`](bench/compare/README_SR.md#izolovana-serija-na-windows-računaru-šema-2), a za sintetičke upite [`09325df`](bench/compare/README_SR.md#poređenje-u-parovima-na-tri-dubine). Kraće vreme je bolje.
 
 ### Zadaci u klijentu OpenCode, poređenje sa llama.cpp
 
-| Zadatak | Ograničenje konteksta | Qwenstein | llama.cpp | Rešio svaki |
+| Zadatak | Ograničenje konteksta | Qwenstein | llama.cpp | Uspešni pokušaji po pokretaču |
 |---|---:|---:|---:|---:|
 | Popravka jediničnog testa | 128K | 29,3 s | **28,2 s** | 5/5 |
-| Popravka greške iz dnevnika izgradnje | 128K | **31,7 s** | 41,2 s | 5/5 |
+| Popravka greške iz dnevnika izgradnje | 128K | **31,7 s** | 41,1 s | 5/5 |
 | Popravka greške u dve datoteke | 128K | **32,3 s** | 34,8 s | 5/5 |
 | Popravka repozitorijuma, upit od 89K tokena | 128K | **75,5 s** | 222,3 s | 0/5 |
 | Popravka repozitorijuma, upit od 177K tokena | 256K | **123,5 s** | 429,4 s | 0/5 |
@@ -57,45 +57,6 @@ Medijana vremena do kraja odgovora u šest pokretanja. **Qwenstein je sporiji pr
 ### Numerička tačnost
 
 Izlazne raspodele poredimo sa CPU referencom llama.cpp na 43 776 pozicija. Qwenstein je imao srednju KL divergenciju 0,066, a najverovatniji token se poklopio na 94,1% pozicija. llama.cpp sa CUDA podrškom imao je 0,070 i 93,8%. [Detalji](tests/quality/kld/README_SR.md)
-
-## Kako radi
-
-Model ne staje u 12 GB video-memorije. Pažnja, rekurentno stanje i rutiranje ostaju na GPU-u. Eksperti su podeljeni između video-memorije i RAM-a. Tokom generisanja svaki procesor računa eksperte koje čuva.
-
-```mermaid
-flowchart TB
-    client["OpenCode ili<br/>drugi klijent"] <-->|HTTP · SSE| server["Server u Rustu<br/>upiti i alati"]
-    server --> cache["Keš upita<br/>RAM i disk"]
-    cache -->|samo novi tokeni| core
-    subgraph gpu["GPU · video-memorija"]
-        core["Pažnja, rekurentno<br/>stanje, ruter"] --> hot["Česti eksperti"]
-        hot --> merge["Zajednički rezultat"]
-    end
-    subgraph cpu["CPU · RAM"]
-        cold["Ostali eksperti<br/>AVX2 niti"]
-    end
-    core -->|ulazi| cold
-    cold -->|rezultati| merge
-    cold <-.->|zamena| hot
-```
-
-### Ključne odluke
-
-- **GPU direktno predaje posao procesoru.** CUDA kernel upisuje ulaze za eksperte koji nedostaju u memoriju dostupnu i CPU-u i GPU-u, pa postavlja signal. CPU niti računaju eksperte i javljaju kraj svojim signalom. [GPU strana](native/cuda/src/doorbell.cu) · [CPU strana](src/cpu/cpu_pool.rs)
-- **Raspored eksperata prati razgovor.** Tokom generisanja server proverava raspored na svaka četiri tokena i menja najviše osam eksperata. Ekspert mora biti tražen u dve uzastopne provere i jasno ispred onog koga zamenjuje. U testu pre izdanja sa fiksnim snimkom na 128K generisanje je ubrzano sa 62,0 na 75,4 tokena/s. [Kod](src/engine/adapt.rs)
-- **Dugi upiti koriste drugačiju podelu.** Upit se obrađuje u delovima. Ekspert van video-memorije se podrazumevano kopira na GPU samo ako je potreban za više od 16 redova u tom delu. U suprotnom ga računa CPU. [Kod](native/cuda/src/moe_sort.cu)
-- **Prekinut odgovor ne ulazi u istoriju.** Posle greške ili prekida veze server se vraća na poslednje potvrđeno stanje, uključujući raspored eksperata. Ponovljen isti zahtev može da iskoristi već obrađen upit. [Put zahteva](docs/architecture_SR.md)
-
-### Šta smo probali i odbacili
-
-| Ideja | Rezultat | Odluka |
-|---|---|---|
-| Nacrti tokena pomoću MTP-a | Ubrzanje 1,037×, cilj je bio 1,10× | Zatvoreno |
-| Predviđanje ponavljanja iz istorije | 1,006× na fiksnom ulazu, 0,930× na skupu zadataka | Zatvoreno |
-| Zamena eksperata posle dva tokena umesto četiri | Bez dobitka na 128K i 256K | Odbačeno |
-| Učitavanje eksperata na zahtev u narednim koracima | 0,70 → 0,55 s na 128K, ali 4,9% sporije na 4K | Samo po izboru |
-
-Ovi testovi su izvedeni pre prvog izdanja. [Svi eksperimenti](docs/experiments/README_SR.md)
 
 ## Da li će raditi na mom računaru?
 
@@ -221,6 +182,45 @@ $reply = Invoke-RestMethod $url -Method Post -ContentType 'application/json' -Bo
 $reply.choices[0].message.content
 ```
 
+## Kako radi
+
+Model ne staje u 12 GB video-memorije. Pažnja, rekurentno stanje i rutiranje ostaju na GPU-u. Eksperti su podeljeni između video-memorije i RAM-a. Tokom generisanja svaki procesor računa eksperte koje čuva.
+
+```mermaid
+flowchart TB
+    client["OpenCode ili<br/>drugi klijent"] <-->|HTTP · SSE| server["Server u Rustu<br/>upiti i alati"]
+    server --> cache["Keš upita<br/>RAM i disk"]
+    cache -->|samo novi tokeni| core
+    subgraph gpu["GPU · video-memorija"]
+        core["Pažnja, rekurentno<br/>stanje, ruter"] --> hot["Česti eksperti"]
+        hot --> merge["Zajednički rezultat"]
+    end
+    subgraph cpu["CPU · RAM"]
+        cold["Ostali eksperti<br/>AVX2 niti"]
+    end
+    core -->|ulazi| cold
+    cold -->|rezultati| merge
+    cold <-.->|zamena| hot
+```
+
+### Ključne odluke
+
+- **GPU direktno predaje posao procesoru.** CUDA kernel upisuje ulaze za eksperte koji nedostaju u memoriju dostupnu i CPU-u i GPU-u, pa postavlja signal. CPU niti računaju eksperte i javljaju kraj svojim signalom. [GPU strana](native/cuda/src/doorbell.cu) · [CPU strana](src/cpu/cpu_pool.rs)
+- **Raspored eksperata prati razgovor.** Tokom generisanja server proverava raspored na svaka četiri tokena i menja najviše osam eksperata. Ekspert mora biti tražen u dve uzastopne provere i jasno ispred onog koga zamenjuje. U testu pre izdanja sa fiksnim snimkom na 128K generisanje je ubrzano sa 62,0 na 75,4 tokena/s. [Kod](src/engine/adapt.rs)
+- **Dugi upiti se obrađuju u delovima.** Za eksperte van video-memorije izbor procesora zavisi od broja redova u tekućem delu kojima je potreban dati ekspert. Podrazumevano, ako je potrebno obraditi do 16 redova, računanje obavlja CPU. Za više od 16 redova sve redove za tog eksperta obrađuje GPU. [Kod](native/cuda/src/moe_sort.cu)
+- **Prekinut odgovor ne ulazi u istoriju.** Kada server otkrije prekid veze tokom slanja odgovora, vraća poslednje potvrđeno stanje, uključujući raspored eksperata. Ako odmah ponovite isti zahtev, verzije izgrađene iz aktuelnog izvornog koda mogu ponovo da koriste obrađen upit ako je njegova kontrolna tačka još u RAM-u. Nijedan od dva ZIP paketa verzije 0.1.0 ne podržava ovu optimizaciju. [Put zahteva](docs/architecture_SR.md)
+
+### Šta smo probali i odbacili
+
+| Ideja | Rezultat | Odluka |
+|---|---|---|
+| Nacrti tokena pomoću MTP-a | Ubrzanje 1,037×, cilj je bio 1,10× | Zatvoreno |
+| Predviđanje ponavljanja iz istorije | 1,006× na fiksnom ulazu, 0,930× na skupu zadataka | Zatvoreno |
+| Zamena eksperata posle dva tokena umesto četiri | Bez dobitka na 128K i 256K | Odbačeno |
+| Učitavanje eksperata na zahtev u narednim koracima | 0,70 → 0,55 s na 128K, ali 4,9% sporije na 4K | Samo po izboru |
+
+Ovi testovi su izvedeni pre prvog izdanja. [Svi eksperimenti](docs/experiments/README_SR.md)
+
 ## OpenCode
 
 Sačuvajte ovu konfiguraciju kao `opencode.jsonc` u korenskom direktorijumu projekta ili dodajte parametre u postojeću konfiguraciju za OpenCode 2. Ako server koristi prozor od 256K tokena, postavite `context` na `262144`.
@@ -284,7 +284,7 @@ Na slici su simulirani podaci. Za prikaz bez modela pokrenite `node tools/live/d
 - Server podržava jednog lokalnog korisnika, tekstualne upite i dve navedene datoteke Unsloth UD-Q4_K_M.
 - Server podrazumevano čuva keš upita u RAM-u i na disku. Iz identifikatora tokena u kešu može se rekonstruisati tekst upita. Ne delite datoteke keša. [Podešavanja keša](docs/running_SR.md)
 - Kandidat za verziju 0.1.0 nije prošao proveru stabilnosti na test računaru. [Hardverske provere](tests/stand/README_SR.md)
-- Testovi brzine ne pokazuju koliko dobro agent rešava zadatke. U najnovijim [OpenCode testovima](bench/compare/README_SR.md) Qwenstein i llama.cpp rešili su po 15 od 25 pokušaja. Oba su pala na svih deset popravki repozitorijuma jer su propustila isto pravilo.
+- Sama brzina generisanja ne pokazuje koliko uspešno agent rešava zadatke. U [OpenCode testovima](bench/compare/README_SR.md) svaki od pet scenarija pokrenut je po pet puta na svakom pokretaču. Qwenstein i llama.cpp imali su po **15 uspešnih pokušaja od 25**. U svih deset pokušaja popravke repozitorijuma svaki pokretač je propustio posebno pravilo za `-1`.
 
 ## Dokumentacija i licenca
 
