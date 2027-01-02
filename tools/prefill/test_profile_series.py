@@ -15,6 +15,10 @@ class SeriesTests(unittest.TestCase):
         env = environment({"QWEN_ON_DEMAND": "1", "QWENSTEIN_ENGINE_EAGER": "1"}, False, "aa")
         self.assertNotIn("QWEN_ON_DEMAND", env)
         self.assertNotIn("QWENSTEIN_ENGINE_EAGER", env)
+        key = "QWENSTEIN_ENGINE_PROFILE_NVTX"
+        self.assertNotIn(key, env)
+        self.assertNotIn(key, environment({}, False, "observe"))
+        self.assertEqual(environment({}, True, "trace")[key], "1")
 
     def test_shapes_and_mismatch(self):
         tape = dict(capacity=131072, cold=[3] * 126976, targets=[4] * 2048, warm=[7] * 524)

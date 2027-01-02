@@ -62,6 +62,8 @@ def environment(parent, demand, mode):
     env["QWENSTEIN_ENGINE_BARE_BOOLEAN"] = "0"
     if demand:
         env["QWEN_ON_DEMAND"] = "1"
+    if mode == "trace":
+        env["QWENSTEIN_ENGINE_PROFILE_NVTX"] = "1"
     if mode == "greedy":
         env["QW19_GREEDY"] = "1"
     if mode in ("trace", "observe"):

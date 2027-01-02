@@ -1,3 +1,4 @@
+#include "profile_ranges.hpp"
 #include "c2.cuh"
 #include "doorbell.cuh"
 #include "expert_stream.cuh"
@@ -130,12 +131,14 @@ int read_result(qw_ctx& ctx, QvPrefill& work) {
 }
 
 int hc(qw_ctx& ctx, QvPrefill& work, float* residual, int site, int n) {
+    qw19::Range scope("hc", site, n);
     auto& d = *work.device;
     return qw_hc_mmq(ctx, site, residual, d.normalized[0], d.low[0], d.gates[0],
                        d.mixed[0], d.write_gate[0], work.packed, n);
 }
 
 int gdn_tile(qw_ctx& ctx, QvPrefill& work, float* residual, int layer, int n) {
+    qw19::Range scope("gdn", layer, n);
     auto& d = *work.device;
     GdnChunkResult result{};
     const size_t bytes = work.device_bytes - offsetof(Device, normalized);
@@ -147,6 +150,7 @@ int gdn_tile(qw_ctx& ctx, QvPrefill& work, float* residual, int layer, int n) {
 using LogitCallback = int (*)(void*, const float*, int, int);
 
 int qsa_layer(qw_ctx& ctx, QvPrefill& work, int layer, int offset, int end) {
+    qw19::Range scope("qsa", layer, offset);
     const int n = std::min(end - offset, prefill_attention_rows);
     const uint32_t position = ctx.host_position + offset;
     auto* residual = work.residual + size_t(offset) * residual_width;
@@ -236,6 +240,7 @@ int forward(qw_ctx& ctx, QvPrefill& work, QvMoeStream& moe_stream, int n, bool a
     int status = qw_embed_rows(ctx, work.rows, work.residual, n);
     if (status != QW_OK) return status;
     for (int layer = 0; layer < QW_LAYERS; ++layer) {
+        qw19::Range block("layer", layer);
         if (probe && probe->layer == layer) return probe_mixed(ctx, work, n, *probe);
         status = qw_prefill_stream_prefetch(ctx, moe_stream, layer + 1);
         if (status != QW_OK) return status;
@@ -261,6 +266,7 @@ int forward(qw_ctx& ctx, QvPrefill& work, QvMoeStream& moe_stream, int n, bool a
                 return status;
             };
             if (layer == 1) {
+                qw19::Range ple("ple", first, count);
                 status = qw_ple_rows(ctx, work.rows + first, residual, d.mixed[0], d.normalized[0],
                                        d.hit[0], d.gates[0], count);
                 if (status != QW_OK) return failure("PLE");
@@ -288,6 +294,7 @@ int forward(qw_ctx& ctx, QvPrefill& work, QvMoeStream& moe_stream, int n, bool a
         if (ctx.layer_probe && qw_probe_layer(ctx, layer, LayerProbe::Residual,
             work.residual + size_t(n - 1) * residual_width) != QW_OK) return QW_ECUDA;
     }
+    qw19::Range head_range("head");
     status = head(ctx, work, n, all, callback, user, out);
     if (status != QW_OK) return status;
     out.prefill_nt = static_cast<uint32_t>(cpu_threshold);
@@ -308,6 +315,7 @@ void qw_prefill_publish_checkpoint(qw_ctx& ctx) {
 }
 
 int qw_prefill_prepare(qw_ctx& ctx) {
+    if (!qw19::available()) return QW_EINVAL;
     const int rows = static_cast<int>(std::min(ctx.config.capacity, ctx.config.prefill_chunk));
     auto work = QvPrefill::allocate(ctx.compute, rows, std::min(rows, batch_logit_tile), ctx.budget.checkpoint_bytes);
     if (!work) return QW_ENOMEM;
@@ -394,6 +402,7 @@ int qw_prefill_with_nt(qw_ctx* ctx, const qw_token_input* rows, int n, int all_l
     for (int i = 0; i < n; ++i) {
         if (rows[i].position != ctx->host_position + i || rows[i].token >= vocab) return QW_EINVAL;
     }
+    qw19::Range batch("batch", static_cast<int>(ctx->host_position), n);
     const int logit_rows = all_logits ? std::min(n, batch_logit_tile) : 1;
     if (!ctx->prefill || n > ctx->prefill->row_capacity || logit_rows > ctx->prefill->logit_capacity ||
         !ctx->qsa_batch) return QW_EINVAL;
@@ -401,7 +410,9 @@ int qw_prefill_with_nt(qw_ctx* ctx, const qw_token_input* rows, int n, int all_l
     work.head_frontier = 0;
     std::memcpy(work.host_rows, rows, n * sizeof(*rows));
     *out = {};
+    qw19::Range checkpoint("checkpoint");
     const int saved = qw_checkpoint_state(*ctx, QW_CHECKPOINT_SAVE, work.rollback);
+    checkpoint.close();
     if (saved != QW_OK) {
         const int fenced = qw_sync_status(ctx->compute, saved);
         ctx->failed = fenced != QW_ENOMEM;
@@ -415,6 +426,7 @@ int qw_prefill_with_nt(qw_ctx* ctx, const qw_token_input* rows, int n, int all_l
         status = forward(*ctx, work, *moe_stream, n, all_logits != 0, callback, user, *out, nullptr, nt_override);
     if (qw_close_prefill_stream(*ctx, moe_stream) != QW_OK) status = QW_ECUDA;
     if (status == QW_OK) {
+        batch.close();
         if (ctx->config.flags & QW_FLAG_PREFILL_TRACE) qw_emit_prefill_trace(*ctx, *moe_stream);
         ctx->host_position += n;
         work.head_frontier = ctx->host_position;

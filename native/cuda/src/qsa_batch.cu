@@ -1,3 +1,4 @@
+#include "profile_ranges.hpp"
 #include "qsa_batch.cuh"
 #include "c2.cuh"
 #include "mmq.h"
@@ -336,10 +337,13 @@ int qw_qsa_batch_attend(qw_ctx& ctx, QsaTile& tile, void* packed, int layer, int
     if (visible > qsa_top) {
         scores = work.group_memory;
         const dim3 grid((visible + 127) / 128, (rows + 15) / 16);
+        qw19::Range scoring("qsa_score", visible, rows);
         fused_scores<16><<<grid, 256, 0, stream>>>(qsa.index_query, cache.pool, scores, rows, visible, ctx.dev);
         if (cudaGetLastError() != cudaSuccess) return QW_ECUDA;
     }
+    qw19::Range selection("qsa_select", visible, rows);
     qw_qsa_select(ctx.dev, tile.columns, scores, visible, layer / qsa_pool, rows, stream, true);
+    selection.close();
     qw_qsa_attention_rows(ctx.dev, qsa, tile.columns, cache, rows, stream);
     if (cudaGetLastError() != cudaSuccess) return QW_ECUDA;
     const int status = qw_mmq_pack_decode_q8(tile.attention, packed, qsa_values, rows, stream);

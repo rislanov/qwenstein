@@ -1,3 +1,4 @@
+#include "profile_ranges.hpp"
 #include "engine.cuh"
 #include "doorbell.cuh"
 #include "expert_stream.cuh"
@@ -322,6 +323,7 @@ int qw_adapt_open(qw_ctx* ctx) {
 
 int qw_adapt_counts(qw_ctx* ctx, const uint32_t** counts) {
     if (!ctx || !ctx->adapt || !counts || ctx->failed || ctx->state_dirty) return QW_EINVAL;
+    qw19::Range trace("adapt_counts", static_cast<int>(ctx->host_position));
     auto& adapt = *ctx->adapt;
     if (cudaMemcpyAsync(adapt.host_counts, adapt.device_counts, adapt_bytes,
                         cudaMemcpyDeviceToHost, ctx->compute) != cudaSuccess ||
@@ -353,6 +355,7 @@ int qw_adapt_swap(qw_ctx* ctx, qw_expert_swap* swaps, int count, uint32_t bounda
     if (!ctx || !ctx->adapt || !swaps || count < 1 || count > max_swaps || ctx->failed ||
         ctx->state_dirty || ctx->pending_window || ctx->adapt->pending ||
         boundary < ctx->host_position) return QW_EINVAL;
+    qw19::Range trace("adapt_swap", static_cast<int>(ctx->host_position));
     auto& adapt = *ctx->adapt;
     if (adapt.publication_pending) {
         // The ABI also allows consecutive swaps with no decode synchronization between them.
@@ -423,6 +426,7 @@ int qw_adapt_swap(qw_ctx* ctx, qw_expert_swap* swaps, int count, uint32_t bounda
 
 int qw_adapt_advance(qw_ctx* ctx, int prefill) {
     if (!ctx || !ctx->adapt || ctx->failed || ctx->state_dirty || ctx->pending_window) return QW_EINVAL;
+    qw19::Range trace("adapt_advance", static_cast<int>(ctx->host_position));
     auto& adapt = *ctx->adapt;
     if (!adapt.pending || (!prefill && ctx->host_position < adapt.boundary)) return QW_OK;
     if (ctx->host_position > adapt.boundary || cudaStreamWaitEvent(ctx->compute, adapt.copy_done, 0) != cudaSuccess)
@@ -571,6 +575,7 @@ int qw_lease_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease, size_t writ
             for (int expert = 0; expert < QW_EXPERTS; ++expert) {
                 const int slot = lease.table[layer][expert];
                 if (slot < 0 || ctx.staging[layer][expert] == slot) continue;
+                qw19::Range ref("reference", pool, slot);
                 if (qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + bytes * slot, ctx.copy,
                                            lease.trace ? &lease.trace->reference : nullptr) != QW_OK)
                     return cuda_failed(ctx);
@@ -603,6 +608,7 @@ int qw_lease_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease, size_t writ
 }
 
 int qw_restore_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease) {
+    qw19::Range scope("restore_phase");
     if (!lease.memory || ctx.failed) return QW_EINVAL;
     if (cudaStreamSynchronize(ctx.compute) != cudaSuccess || cudaStreamSynchronize(ctx.copy) != cudaSuccess) {
         return cuda_failed(ctx);
@@ -620,6 +626,7 @@ int qw_restore_prefill_experts(qw_ctx& ctx, PrefillExpertLease& lease) {
                  (ctx.baseline_resident_device && target + bytes <= lease.memory))) continue;
             auto* uploads = lease.trace ? &lease.trace->restore : nullptr;
             const unsigned before = uploads ? uploads->calls : 0;
+            qw19::Range restore("restore", pool, original_slot);
             if (qw_copy_prefill_expert(ctx, layer, expert, target, ctx.copy, uploads) != QW_OK)
                 return cuda_failed(ctx);
             if (uploads) lease.trace->flags[pool][original_slot] |= uploads->calls - before == 4 ? 12 : 4;

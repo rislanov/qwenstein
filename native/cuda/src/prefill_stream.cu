@@ -1,3 +1,4 @@
+#include "profile_ranges.hpp"
 #include "prefill_stream.cuh"
 #include "prefill_trace.hpp"
 #include "prefill_layout.hpp"
@@ -210,6 +211,7 @@ int start_cpu_job(qw_ctx& ctx, QvMoeStream& w, int layer, const PrefillJobSpec& 
 int copy_slot(qw_ctx& ctx, RingSlot& slot, int layer, int expert, WorkspaceTrace* trace) {
     if (slot.layer == layer && slot.expert == expert) return QW_OK;
     if (slot.in_use && cudaStreamWaitEvent(ctx.copy, slot.consumed, 0) != cudaSuccess) return QW_ECUDA;
+    qw19::Range upload("streamed", layer, expert);
     const int status = qw_copy_prefill_expert(ctx, layer, expert, slot.weights, ctx.copy,
                                               trace ? &trace->streamed : nullptr);
     if (status != QW_OK || cudaEventRecord(slot.arrived, ctx.copy) != cudaSuccess) return QW_ECUDA;
@@ -232,6 +234,7 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
     }
     const int pairs = offsets[QW_EXPERTS];
     if (pairs == 0) return QW_OK;
+    qw19::Range projection("project", bank, pairs);
     if (cudaMemcpyAsync(w.bank_offsets, offsets, sizeof(offsets), cudaMemcpyHostToDevice, stream) !=
         cudaSuccess) return QW_ECUDA;
     compact_bank<<<QW_EXPERTS, threads, 0, stream>>>(
@@ -249,6 +252,7 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
         ? w.low_packed : nullptr;
     const auto run = [&](int kind, size_t offset, const int32_t* rows, const float* input,
                          float* output, int m, int k, void* low_packed, float* correction, bool reuse_pack) {
+        qw19::Range mat(offset == 0 ? "gate" : reuse_pack ? "up" : "down", m, k);
         return qw_mmq_ids_q8k(kind, weights + offset, stride, slots, rows, w.bank_offsets, input,
                                 w.packed, low_packed, w.tiles, output, correction, m, pairs, k,
                                 QW_EXPERTS, ctx.dev, stream, reuse_pack);
@@ -261,12 +265,15 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
     }
     if (status != QW_OK) return status;
     const int values = pairs * expert_hidden;
+    qw19::Range act("activate");
     activate_experts<<<(values + threads - 1) / threads, threads, 0, stream>>>(
         w.gate, w.up, pool == 0 ? nullptr : w.correction, values);
     if (launch_status() != QW_OK) return QW_ECUDA;
+    act.close();
     status = run(down_type, 2 * gate_bytes, nullptr, w.up, w.bank_down, width, expert_hidden,
                  down_low, w.correction, false);
     if (status != QW_OK) return status;
+    qw19::Range scatter("scatter");
     scatter_bank<<<dim3(QW_EXPERTS, 16), threads, 0, stream>>>(
         w.bank_down, down_type == GGML_TYPE_Q5_K ? w.correction : nullptr, w.indexed.offsets, w.bank_offsets, w.down);
     return launch_status();
@@ -275,6 +282,7 @@ int project(qw_ctx& ctx, QvMoeStream& w, int layer, const uint8_t* weights, size
 int project_ring(qw_ctx& ctx, QvMoeStream& w, int layer, int batch, const int* slots, int n) {
     const int pool = layer_pool(layer);
     auto* ring = w.ring_for(pool);
+    qw19::Range arrivals("arrivals", batch, n);
     auto& table = w.host->ring_tables[batch];
     std::fill_n(table, QW_EXPERTS, -1);
     for (int i = 0; i < n; ++i) {
@@ -284,6 +292,7 @@ int project_ring(qw_ctx& ctx, QvMoeStream& w, int layer, int batch, const int* s
     }
     if (cudaMemcpyAsync(w.ring_slots, table, sizeof(table), cudaMemcpyHostToDevice, ctx.compute) !=
         cudaSuccess) return QW_ECUDA;
+    arrivals.close();
     const int status = project(ctx, w, layer, ring[0].weights, w.ring_stride(pool),
                                w.ring_slots, table, batch + 1);
     if (status != QW_OK) return status;
@@ -571,12 +580,16 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
     const auto* slots = ctx.slot_table + (ctx.budget.slot_generation * QW_LAYERS + layer) * QW_EXPERTS;
     for (int first = 0; first < w.n; first += prefill_attention_rows) {
         const int count = std::min(w.n - first, prefill_attention_rows);
+        qw19::Range router("router", first, count);
         const int status = qw_route_rows(ctx, w.router, w.routes + first,
             w.mixed + size_t(first) * width, layer, count, false);
         if (status != QW_OK) return status;
     }
+    qw19::Range sort("sort");
     int status = qw_sort_prefill_routes(ctx, w.routes, slots, w.n, w.indexed, cpu_threshold);
     if (status != QW_OK) return status;
+    sort.close();
+    qw19::Range reads("route_reads");
     const auto read = [&](void* dst, const void* src, size_t bytes) {
         return cudaMemcpyAsync(dst, src, bytes, cudaMemcpyDeviceToHost, stream) == cudaSuccess;
     };
@@ -585,6 +598,7 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
         !read(w.host->classes, w.indexed.classes, sizeof(w.host->classes)) ||
         !read(&w.host->error, &ctx.dev->err, sizeof(w.host->error)) || cudaStreamSynchronize(stream) != cudaSuccess)
         return QW_ECUDA;
+    reads.close();
     if (w.host->error != QW_OK) return static_cast<int>(w.host->error);
 
     if (w.trace) {
@@ -613,6 +627,7 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
             }
             // Restore this physical slot even if uploading one of its planes fails.
             touched.set(slot);
+            qw19::Range ref("reference", pool, slot);
             status = qw_copy_prefill_expert(ctx, layer, expert, ctx.pool[pool] + stride * slot, ctx.copy,
                                             w.lease.trace ? &w.lease.trace->reference : nullptr);
             if (status != QW_OK) return status;
@@ -627,12 +642,15 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
         if (copied_reference && cudaEventRecord(ctx.copied, ctx.copy) != cudaSuccess) return QW_ECUDA;
     }
     status = plan_cpu_jobs(*w.host, layer);
+    qw19::Range first_job("cpu_start", 0);
     if (status == QW_OK) status = start_cpu_job(ctx, w, layer, w.host->jobs[0]);
+    first_job.close();
     if (status != QW_OK) return status;
     const auto& dense = ctx.dense[layer + 1];
     const void* weights[] = {dense[SharedRouter], dense[SharedGate], dense[SharedUp], dense[SharedDown]};
     for (int first = 0; first < w.n; first += prefill_attention_rows) {
         const int count = std::min(w.n - first, prefill_attention_rows);
+        qw19::Range shared("shared", first, count);
         status = qw_shared_batch(weights, w.mixed + size_t(first) * width, count, w.packed,
             w.gate, w.up, w.shared_down + size_t(first) * width, w.shared_scale + first, stream);
         if (status != QW_OK) return status;
@@ -650,10 +668,17 @@ int qw_prefill_stream_layer(qw_ctx& ctx, QvMoeStream& w, int layer, float* resid
     }
     status = streamed(ctx, w, layer);
     if (status != QW_OK) return status;
+    qw19::Range wait("cpu_finish", 0);
     status = qw_finish_prefill_job(ctx, w.down, w.host->jobs[0].n_rows);
+    wait.close();
+    qw19::Range second("cpu_start", 1);
     if (status == QW_OK) status = start_cpu_job(ctx, w, layer, w.host->jobs[1]);
+    second.close();
+    qw19::Range finish("cpu_finish", 1);
     if (status == QW_OK) status = qw_finish_prefill_job(ctx, w.down, w.host->jobs[1].n_rows);
     if (status != QW_OK) return status;
+    finish.close();
+    qw19::Range merge("merge");
     merge_experts<<<dim3(width / threads, w.n), threads, 0, stream>>>(w.routes,
         w.indexed.rank_to_sorted, w.down, w.shared_down, w.shared_scale, w.write_gate, residual, ctx.dev);
     return launch_status();

@@ -1,3 +1,4 @@
+#include "profile_ranges.hpp"
 #include "mmq.h"
 #include "quantize.cuh"
 #include "convert.cuh"
@@ -168,9 +169,11 @@ int multiply_ids(int type, const void* pool, size_t slot_bytes, const int32_t* s
                   const void* packed, void* tiles, float* output, int m, int n, int k, int experts,
                   cudaStream_t stream) {
     const int tile_count = n / expert_tile + experts;
+    qw19::Range setup("tiles", type, n);
     if (cudaMemsetAsync(tiles, 0, qw_mmq_tile_bytes(n, experts), stream) != cudaSuccess) return QW_ECUDA;
     auto* descriptions = static_cast<ggml_cuda_mm_id_tile_spec*>(tiles);
     make_tiles<<<experts, 32, 0, stream>>>(slots, offsets, descriptions, n);
+    setup.close();
     if (status() != QW_OK) return QW_ECUDA;
     return dispatch(type, [&]<ggml_type kind> {
         return launch_indexed<kind>(pool, slot_bytes, packed, descriptions, output, m, n, k, tile_count, stream);
@@ -247,6 +250,7 @@ int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t*
     auto* activation = static_cast<block_q8_1_mmq*>(packed);
     const bool half_scales = type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q5_K;
     // The single-buffer correction overwrites the high part, so it must pack again.
+    qw19::Range packing("pack", k, n);
     if (!reuse_pack || (half_scales && !low_packed)) {
         if (half_scales && low_packed) {
             pack_routed_q8k<true, false, true><<<grid, QK_K, 0, stream>>>(
@@ -258,15 +262,20 @@ int qw_mmq_ids_q8k(int type, const void* pool, size_t slot_bytes, const int32_t*
         }
         if (status() != QW_OK) return QW_ECUDA;
     }
+    packing.close();
+    qw19::Range high("mmq_high", type, n);
     int result = multiply_ids(type, pool, slot_bytes, slots, offsets, packed, tiles, output, m, n, k, experts, stream);
+    high.close();
     if (result != QW_OK || !half_scales) return result;
     // DS4 stores scale and scaled sum in FP16. Return the discarded parts for the caller's final sum.
     if (!low_packed) {
+        qw19::Range repack("repack", k, n);
         pack_routed_q8k<true, true><<<grid, QK_K, 0, stream>>>(x, sorted_rows, activation, k, n, dev);
         result = status();
         if (result != QW_OK) return result;
         low_packed = packed;
     }
+    qw19::Range low("mmq_low", type, n);
     return multiply_ids(type, pool, slot_bytes, slots, offsets, low_packed, tiles, correction, m, n, k, experts, stream);
 }
 

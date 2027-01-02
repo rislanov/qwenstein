@@ -1,3 +1,4 @@
+#include "profile_ranges.hpp"
 #include "c2.cuh"
 #include "doorbell.cuh"
 #include "gdn.cuh"
@@ -200,6 +201,7 @@ int launch_graph(qw_ctx& ctx, cudaGraphExec_t& exec, Enqueue enqueue) {
     }
     const int forced = qw_inject_allocation_error(ctx, QW_TEST_ALLOC_GRAPH);
     if (forced != QW_OK) return forced;
+    qw19::Range graph_launch("graph");
     const int status = qw_cuda_status(cudaGraphLaunch(exec, stream));
     if (status != QW_OK) return status;
     const auto query = cudaStreamQuery(stream);
@@ -274,6 +276,7 @@ int run(qw_ctx* ctx, qw_token_input* in, qw_token_output* out, float* logits, bo
         in != &ctx->host_token->input || out != &ctx->host_token->output ||
         in->token >= vocab || in->position != ctx->host_position ||
         in->position >= ctx->config.capacity) return QW_EINVAL;
+    qw19::Range step("step", static_cast<int>(ctx->host_position), int(head));
     if (ctx->gdn_shadow) ctx->host_token->tentative = tentative;
     ctx->state_dirty = true;
     const auto stream = ctx->compute;
@@ -415,6 +418,7 @@ bool valid_window(qw_ctx* ctx, const qw_token_input* rows, int k, const qw_token
 
 int run_window(qw_ctx* ctx, const qw_token_input* rows, int k, uint32_t* ids,
                qw_token_output* output, float* logits, bool tentative, WindowHead mode = WindowHead::all) {
+    qw19::Range window("window", static_cast<int>(ctx->host_position), k);
     auto* mapped = ctx->host_window;
     if (rows != mapped->input) std::copy_n(rows, k, mapped->input);
     mapped->tentative = tentative;
