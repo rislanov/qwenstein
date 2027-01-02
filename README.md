@@ -13,24 +13,24 @@ Qwenstein is a local inference server with an OpenAI-compatible API for one codi
 | Prompt processing, tokens/s | **2,022** | **1,968** |
 | Generation, tokens/s | **71.5** | **60.4** |
 
-Medians of six cold runs on synthetic prompts that fill the context, with a Core i5-14600KF and 64 GB DDR5. [Raw numbers](bench/aa/current/noise.csv) · [Method](bench/README.md)
+Medians of six cold runs on synthetic prompts that nearly filled each window. We built Qwenstein from source at [`13a31a0`](bench/aa/current/schedule.json) and used a Core i5-14600KF with 64 GB DDR5. [Raw numbers](bench/aa/current/noise.csv) · [Method](bench/README.md)
 
-- **Prefix reuse.** A short follow-up in a full 256K context starts answering in about 0.5 s. Only the new tokens are processed.
+- **Prefix reuse.** In a synthetic test with a nearly full 256K window, the active cache supplied 261,743 tokens and the server processed 52 new tokens. With thinking off, the median time to the first visible text was **0.49 s**.
 - **Streaming and tool calls.** Use OpenCode or another client that supports OpenAI Chat Completions.
 - **Live monitoring.** Track generation speed, memory use and GPU load in the [browser or terminal](#qwenstein-live).
 
-[Benchmarks](#benchmarks) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Connect OpenCode](#opencode) · [Limitations](#limitations)
+[Benchmarks](#benchmarks) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Connect OpenCode](#opencode) · [Limitations](#limitations)
 
 ## Benchmarks
 
-All runs used the same RTX 4070 Ti 12 GB and the same model files. Lower times are better.
+We used the same RTX 4070 Ti 12 GB and model files throughout. The timing comparisons used post-0.1.0 source builds of Qwenstein, [`cb66a18`](bench/compare/README.md#isolated-windows-trials-schema-2) for OpenCode and [`09325df`](bench/compare/README.md#three-depth-crossover) for synthetic prompts. Lower times are better.
 
 ### Coding tasks in OpenCode against llama.cpp
 
-| Task | Context limit | Qwenstein | llama.cpp | Solved by each |
+| Task | Context limit | Qwenstein | llama.cpp | Successful attempts per engine |
 |---|---:|---:|---:|---:|
 | Fix a failing unit test | 128K | 29.3 s | **28.2 s** | 5/5 |
-| Fix a bug from a build log | 128K | **31.7 s** | 41.2 s | 5/5 |
+| Fix a bug from a build log | 128K | **31.7 s** | 41.1 s | 5/5 |
 | Fix a bug across two files | 128K | **32.3 s** | 34.8 s | 5/5 |
 | Repair a repository, 89K-token prompt | 128K | **75.5 s** | 222.3 s | 0/5 |
 | Repair a repository, 177K-token prompt | 256K | **123.5 s** | 429.4 s | 0/5 |
@@ -57,45 +57,6 @@ Median time to the end of the response over six runs. **Qwenstein is slower on t
 ### Numerical accuracy
 
 We compare output distributions with a llama.cpp CPU reference over 43,776 positions. Qwenstein had a mean KL divergence of 0.066 and picked the same top token in 94.1% of positions. llama.cpp with CUDA scored 0.070 and 93.8%. [Details](tests/quality/kld/README.md)
-
-## How it works
-
-The model does not fit in 12 GB of VRAM. Attention, recurrent state and routing stay on the GPU. Experts are split between VRAM and system RAM. During generation each processor computes the experts it holds.
-
-```mermaid
-flowchart TB
-    client["OpenCode or<br/>another client"] <-->|HTTP · SSE| server["Rust server<br/>prompts and tools"]
-    server --> cache["Prompt cache<br/>RAM and disk"]
-    cache -->|new tokens only| core
-    subgraph gpu["GPU · VRAM"]
-        core["Attention, recurrent<br/>state, router"] --> hot["Frequent experts"]
-        hot --> merge["Combined output"]
-    end
-    subgraph cpu["CPU · system RAM"]
-        cold["Other experts<br/>AVX2 workers"]
-    end
-    core -->|inputs| cold
-    cold -->|results| merge
-    cold <-.->|swaps| hot
-```
-
-### Key decisions
-
-- **The GPU hands work to the CPU directly.** A CUDA kernel writes the inputs for missing experts to memory that both processors can see, then raises a flag. CPU workers compute the experts and raise another flag when done. [GPU side](native/cuda/src/doorbell.cu) · [CPU side](src/cpu/cpu_pool.rs)
-- **Expert placement follows the conversation.** During generation the engine reviews placement every four tokens and swaps at most eight experts. An expert must be in demand in two consecutive reviews and clearly ahead of the one it replaces. In a fixed pre-release test at 128K this raised generation from 62.0 to 75.4 tokens/s. [Code](src/engine/adapt.rs)
-- **Long prompts use a different split.** Prompts are processed in chunks. By default an expert outside VRAM is copied to the GPU only if more than 16 rows in the chunk need it. Otherwise the CPU computes it. [Code](native/cuda/src/moe_sort.cu)
-- **An interrupted answer never enters the history.** After a failure or disconnect the engine returns to the last committed state, including expert placement. An exact retry can reuse the prompt that was already processed. [Request path](docs/architecture.md)
-
-### What we tried and dropped
-
-| Idea | Result | Decision |
-|---|---|---|
-| Draft tokens with MTP | 1.037× faster, the target was 1.10× | Dropped |
-| Predict repeated text from history | 1.006× on a fixture, 0.930× on a task set | Dropped |
-| Apply expert swaps after two tokens instead of four | No gain at 128K or 256K | Rejected |
-| Load experts on demand for follow-up turns | 0.70 → 0.55 s at 128K, but 4.9% slower at 4K | Opt-in |
-
-These tests predate the first release. [All experiments](docs/experiments/README.md)
 
 ## Will it run on my PC?
 
@@ -221,6 +182,45 @@ $reply = Invoke-RestMethod $url -Method Post -ContentType 'application/json' -Bo
 $reply.choices[0].message.content
 ```
 
+## How it works
+
+The model does not fit in 12 GB of VRAM. Attention, recurrent state and routing stay on the GPU. Experts are split between VRAM and system RAM. During generation each processor computes the experts it holds.
+
+```mermaid
+flowchart TB
+    client["OpenCode or<br/>another client"] <-->|HTTP · SSE| server["Rust server<br/>prompts and tools"]
+    server --> cache["Prompt cache<br/>RAM and disk"]
+    cache -->|new tokens only| core
+    subgraph gpu["GPU · VRAM"]
+        core["Attention, recurrent<br/>state, router"] --> hot["Frequent experts"]
+        hot --> merge["Combined output"]
+    end
+    subgraph cpu["CPU · system RAM"]
+        cold["Other experts<br/>AVX2 workers"]
+    end
+    core -->|inputs| cold
+    cold -->|results| merge
+    cold <-.->|swaps| hot
+```
+
+### Key decisions
+
+- **The GPU hands work to the CPU directly.** A CUDA kernel writes the inputs for missing experts to memory that both processors can see, then raises a flag. CPU workers compute the experts and raise another flag when done. [GPU side](native/cuda/src/doorbell.cu) · [CPU side](src/cpu/cpu_pool.rs)
+- **Expert placement follows the conversation.** During generation the engine reviews placement every four tokens and swaps at most eight experts. An expert must be in demand in two consecutive reviews and clearly ahead of the one it replaces. In a fixed pre-release test at 128K this raised generation from 62.0 to 75.4 tokens/s. [Code](src/engine/adapt.rs)
+- **Long prompts are processed in chunks.** For experts outside VRAM, the default split depends on how many rows in the chunk use each expert. The CPU handles up to 16 rows per expert. Above that threshold, the GPU handles all rows for that expert. [Code](native/cuda/src/moe_sort.cu)
+- **Interrupted answers stay out of the history.** When the server detects a disconnect during streaming, it rolls back to the last committed state, including expert placement. In builds from current source, an immediate, identical retry can reuse the processed prompt if its checkpoint is still in RAM. Neither 0.1.0 ZIP supports this retry optimization. [Request path](docs/architecture.md)
+
+### What we tried and dropped
+
+| Idea | Result | Decision |
+|---|---|---|
+| Draft tokens with MTP | 1.037× faster, the target was 1.10× | Dropped |
+| Predict repeated text from history | 1.006× on a fixture, 0.930× on a task set | Dropped |
+| Apply expert swaps after two tokens instead of four | No gain at 128K or 256K | Rejected |
+| Load experts on demand for follow-up turns | 0.70 → 0.55 s at 128K, but 4.9% slower at 4K | Opt-in |
+
+These tests predate the first release. [All experiments](docs/experiments/README.md)
+
 ## OpenCode
 
 Save this as `opencode.jsonc` in your project root, or merge it into your existing OpenCode 2 configuration. For a 256K server, set `context` to `262144`.
@@ -284,7 +284,7 @@ The screenshot shows simulated data. Run `node tools/live/dashboard.mjs web` to 
 - The server supports one local user, text input and the two specified Unsloth UD-Q4_K_M files.
 - By default the server caches prompts in RAM and on disk. Cached token IDs can reveal the original text. Keep cache files private. [Cache settings](docs/running.md)
 - The 0.1.0 candidate did not pass hardware stability testing. [Hardware checks](tests/stand/README.md)
-- The speed tests do not measure how well an agent completes coding tasks. In the latest [OpenCode trials](bench/compare/README.md), Qwenstein and llama.cpp each solved 15 of 25 attempts. Both failed all ten repository repairs because they missed the same rule.
+- Throughput alone cannot predict coding success. In the [OpenCode trials](bench/compare/README.md), we ran five scenarios five times per engine. Qwenstein and llama.cpp each succeeded in **15 of 25 attempts**. Each missed the special rule for `-1` in all ten repository repair attempts.
 
 ## Documentation and license
 

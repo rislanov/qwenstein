@@ -27,6 +27,7 @@ You can submit a PR without running hardware tests. Report the results of the ch
 - Update the English, Russian and Serbian versions of each affected README or guide together. Mention any translations you need help with in the PR.
 - Preserve weight precision, routing, tokenizer behavior, tool calls and committed context. Follow the [numerical tolerances](docs/numerics.md). Agree on reference changes separately before updating hashes.
 - Back performance claims with before-and-after [measurements](bench/README.md). Report hardware, build, model, context, cache state, output checks, run count and failures. Optimizations must preserve model quality and behavior.
+- If a PR or optimization produces new measurements for a metric in the main README, update the figures, conclusions and links to results in all three languages in the same PR. If the runs are not comparable, keep the existing figures and explain the differences in the PR.
 - Record upstream revisions and license notices in [THIRD_PARTY](THIRD_PARTY.md).
 
 ## Privacy
