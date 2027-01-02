@@ -102,6 +102,9 @@ tests/inventory/test_check.py,test_check.InventoryTests.test_duplicate_or_unclas
 tests/inventory/test_check.py,test_check.InventoryTests.test_node_skip,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_rust_summary,0,local,pass,ordinary
 tests/inventory/test_check.py,test_check.InventoryTests.test_missing_ignored_list,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_complete_capture,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_missing_failed_or_inconsistent,0,local,pass,ordinary
+tools/prefill/test_prefill_trace.py,test_prefill_trace.TraceTests.test_select_request_after_abort,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_exact_inventory_matches,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_changed_tensor_fields_are_rejected,0,local,pass,ordinary
 tests/oracle/test_compare.py,test_compare.InventoryComparisonTest.test_missing_extra_and_duplicate_entries_are_rejected,0,local,pass,ordinary
@@ -391,6 +394,9 @@ lib,runtime::engine::generation::prompt_cache_disk::offline::incompatible_identi
 lib,runtime::engine::generation::prompt_cache::cache_history_layout_retains_only_complete_index_groups,0,local,pass,ordinary
 lib,runtime::engine::generation::prompt_cache::cache_history_layout_matches_windows_runtime_without_a_context,0,local,pass,ordinary
 lib,chat_http::tests::sse_short_writes_in_tool_arguments_and_before_done,0,local,pass,ordinary
+tools/prefill/test_prefill_memory.py,test_prefill_memory.MemoryTests.test_staging_breakdown,0,local,pass,ordinary
+tools/prefill/test_prefill_memory.py,test_prefill_memory.MemoryTests.test_partial_slot_and_pool_boundary,0,local,pass,ordinary
+tools/prefill/test_prefill_memory.py,test_prefill_memory.MemoryTests.test_compact_and_over_budget,0,local,pass,ordinary
 tests/links/test_links.py,test_links.FixtureTests.test_bytes_and_path,0,local,pass,ordinary
 tests/links/test_links.py,test_links.FixtureTests.test_notice_requires_every_vendored_file,0,local,pass,ordinary
 tests/links/test_links.py,test_links.LinkTests.test_code_comments_and_external_urls,0,local,pass,ordinary
